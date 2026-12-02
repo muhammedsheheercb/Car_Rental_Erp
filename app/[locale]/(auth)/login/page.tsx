@@ -1,19 +1,31 @@
 "use client";
 import { useTranslations } from "next-intl";
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
+import { FieldError, fieldErrorId } from "@/components/field-error";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { useToast } from "@/components/toast";
+import { loginSchema } from "@/features/auth/schemas";
+import { INITIAL_ACTION_STATE } from "@/lib/action-state";
 import { translateValidation } from "@/lib/i18n-helpers";
+import { useFormValidation } from "@/lib/use-form-validation";
 import { loginAction } from "./actions";
 export default function LoginPage() {
   const t = useTranslations();
   const tAuth = useTranslations("auth");
-  const [state, action, pending] = useActionState(loginAction, { error: "" });
+  const [state, action, pending] = useActionState(loginAction, INITIAL_ACTION_STATE);
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
   const [passwordVisible, setPasswordVisible] = useState(false);
+  const attemptRef = useRef(0);
   const { show } = useToast();
+  const { fieldErrors, formError, clearField, validate } = useFormValidation(
+    state.fieldErrors,
+    state.error,
+  );
   useEffect(() => {
-    if (state.error) show(state.error, "error", "login-error");
-  }, [show, state.error]);
+    if (state.error) show(state.error, "error", `login-error-${attemptRef.current}`);
+  }, [show, state]);
+  const showSummaryError = Boolean(formError && !Object.values(fieldErrors).includes(formError));
   return (
     <main
       data-dark-surface
@@ -29,7 +41,21 @@ export default function LoginPage() {
         className="absolute inset-0 bg-gradient-to-r from-[#0D0C0B] via-[#0D0C0B]/88 to-[#0D0C0B]/50"
       />
       <form
+        noValidate
         action={action}
+        onSubmit={(event) => {
+          const check = validate(
+            loginSchema,
+            { username, password },
+            "Enter a valid username and password.",
+            event.currentTarget,
+          );
+          if (!check.ok) {
+            event.preventDefault();
+            return;
+          }
+          attemptRef.current += 1;
+        }}
         className="relative w-full max-w-sm rounded-3xl border border-[#CFA968]/25 bg-[#12110F]/95 p-7 shadow-2xl backdrop-blur"
       >
         <div className="flex items-center justify-between gap-2">
@@ -43,9 +69,21 @@ export default function LoginPage() {
           <input
             name="username"
             autoComplete="username"
+            minLength={3}
+            maxLength={64}
+            pattern="[A-Za-z0-9._-]{3,64}"
+            value={username}
+            onChange={(event) => {
+              setUsername(event.target.value);
+              clearField("username");
+            }}
+            aria-required="true"
+            aria-invalid={Boolean(fieldErrors.username)}
+            aria-describedby={fieldErrors.username ? fieldErrorId("login", "username") : undefined}
             required
             className="mt-2 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-black/20 px-3"
           />
+          <FieldError id={fieldErrorId("login", "username")} message={fieldErrors.username} />
         </label>
         <label className="mt-4 block text-sm">
           {tAuth("password")}
@@ -54,6 +92,17 @@ export default function LoginPage() {
               name="password"
               type={passwordVisible ? "text" : "password"}
               autoComplete="current-password"
+              maxLength={128}
+              value={password}
+              onChange={(event) => {
+                setPassword(event.target.value);
+                clearField("password");
+              }}
+              aria-required="true"
+              aria-invalid={Boolean(fieldErrors.password)}
+              aria-describedby={
+                fieldErrors.password ? fieldErrorId("login", "password") : undefined
+              }
               required
               className="min-h-11 w-full rounded-lg border border-[var(--edge)] bg-black/20 px-3 pe-12"
             />
@@ -75,10 +124,11 @@ export default function LoginPage() {
               </svg>
             </button>
           </span>
+          <FieldError id={fieldErrorId("login", "password")} message={fieldErrors.password} />
         </label>
-        {state.error && (
-          <p role="alert" className="mt-4 text-sm text-red-300">
-            {translateValidation(t, state.error)}
+        {showSummaryError && (
+          <p role="alert" className="mt-4 text-sm text-red-400">
+            {translateValidation(t, formError)}
           </p>
         )}
         <button

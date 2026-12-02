@@ -1,5 +1,5 @@
 "use server";
-import { and, count, eq, inArray, ne } from "drizzle-orm";
+import { and, count, eq, inArray, ne, or } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/db/client";
@@ -20,16 +20,25 @@ import {
   vehicles,
   vehicleTransfers,
 } from "@/db/schema";
+import { branchCreateSchema, userSchema, userUpdateSchema } from "@/features/admin/schemas";
 import {
   canManageUserTarget,
   diffPermissions,
   type UserRole,
   validateUserAssignment,
 } from "@/features/admin/users";
+import { formDataToObject, type MutationResult, zodErrorToResult } from "@/lib/action-state";
 import { audit, passwordHash, requirePermission } from "@/lib/auth";
-import { branchCreateSchema, branchSchema, userSchema, userUpdateSchema } from "@/lib/validation";
+import { formatBranchBaseCode } from "@/lib/validation-primitives";
 
-const uuidSchema = z.string().uuid();
+const uuidSchema = z.uuid();
+
+function dbErrorCode(error: unknown): string | undefined {
+  if (typeof error === "object" && error && "cause" in error) {
+    return (error.cause as { code?: string } | null)?.code;
+  }
+  return undefined;
+}
 
 function revalidateUsersPaths() {
   for (const locale of ["en", "ar"]) {
@@ -39,20 +48,16 @@ function revalidateUsersPaths() {
   }
 }
 
-export async function createBranchAction(formData: FormData) {
+export async function createBranchAction(formData: FormData): Promise<MutationResult> {
   const actor = await requirePermission("branches", "create");
   if (actor.role !== "SUPER_ADMIN") throw new Error("FORBIDDEN");
-  const parsed = branchCreateSchema.safeParse(Object.fromEntries(formData));
-  if (!parsed.success)
-    return { ok: false, message: parsed.error.issues[0]?.message ?? "Enter valid branch details." };
+  const parsed = branchCreateSchema.safeParse(formDataToObject(formData));
+  if (!parsed.success) {
+    const { message, fieldErrors } = zodErrorToResult(parsed.error, "Enter valid branch details.");
+    return { ok: false, message, fieldErrors };
+  }
   const input = parsed.data;
-  const baseCode =
-    input.name
-      .toLocaleUpperCase()
-      .trim()
-      .replace(/[^A-Z0-9]+/g, "-")
-      .replace(/^-|-$/g, "")
-      .slice(0, 16) || "BRANCH";
+  const baseCode = formatBranchBaseCode(input.name);
   let branch: typeof branches.$inferSelect | undefined;
   for (let attempt = 1; attempt <= 99; attempt++) {
     const code =
@@ -63,8 +68,10 @@ export async function createBranchAction(formData: FormData) {
         .values({ ...input, code })
         .returning();
       break;
-    } catch {
-      /* duplicate code: try the next suffix */
+    } catch (error) {
+      if (dbErrorCode(error) !== "23505") {
+        return { ok: false, message: "We could not create this branch. Please try again." };
+      }
     }
   }
   if (!branch)
@@ -81,31 +88,45 @@ export async function deactivateBranchAction(id: string) {
   const actor = await requirePermission("branches", "delete");
   if (actor.role !== "SUPER_ADMIN") throw new Error("FORBIDDEN");
   if (!uuidSchema.safeParse(id).success) return { ok: false, message: "Branch not found." };
-  const [target] = await db.select().from(branches).where(eq(branches.id, id)).limit(1);
-  if (!target) return { ok: false, message: "Branch not found." };
-  if (target.isActive) {
-    const [activeCount] = await db
-      .select({ count: count() })
-      .from(branches)
-      .where(eq(branches.isActive, true));
-    if ((activeCount?.count ?? 0) <= 1)
-      return { ok: false, message: "The system must retain at least one active branch." };
+  try {
+    await db.transaction(async (tx) => {
+      const [target] = await tx.select().from(branches).where(eq(branches.id, id)).for("update");
+      if (!target) throw new Error("Branch not found.");
+      if (target.isActive) {
+        const [activeCount] = await tx
+          .select({ count: count() })
+          .from(branches)
+          .where(eq(branches.isActive, true));
+        if ((activeCount?.count ?? 0) <= 1)
+          throw new Error("The system must retain at least one active branch.");
+      }
+      await tx
+        .update(branches)
+        .set({ isActive: false, deactivatedAt: new Date(), updatedAt: new Date() })
+        .where(eq(branches.id, id));
+    });
+  } catch (error) {
+    return {
+      ok: false,
+      message:
+        error instanceof Error && error.name !== "DrizzleQueryError"
+          ? error.message
+          : "We could not deactivate this branch.",
+    };
   }
-  await db
-    .update(branches)
-    .set({ isActive: false, deactivatedAt: new Date(), updatedAt: new Date() })
-    .where(eq(branches.id, id));
   await audit("BRANCH_DEACTIVATED", "branch", id, actor.id, id);
   for (const locale of ["en", "ar"]) revalidatePath(`/${locale}/admin/branches`);
   return { ok: true, message: "Branch deactivated successfully." };
 }
-export async function updateBranchAction(id: string, formData: FormData) {
+export async function updateBranchAction(id: string, formData: FormData): Promise<MutationResult> {
   const actor = await requirePermission("branches", "update");
   if (actor.role !== "SUPER_ADMIN") throw new Error("FORBIDDEN");
   if (!uuidSchema.safeParse(id).success) return { ok: false, message: "Branch not found." };
-  const parsed = branchSchema.safeParse(Object.fromEntries(formData));
-  if (!parsed.success)
-    return { ok: false, message: parsed.error.issues[0]?.message ?? "Enter valid branch details." };
+  const parsed = branchCreateSchema.safeParse(formDataToObject(formData));
+  if (!parsed.success) {
+    const { message, fieldErrors } = zodErrorToResult(parsed.error, "Enter valid branch details.");
+    return { ok: false, message, fieldErrors };
+  }
   try {
     const [updated] = await db
       .update(branches)
@@ -127,92 +148,112 @@ export async function deleteBranchAction(id: string) {
   const actor = await requirePermission("branches", "delete");
   if (actor.role !== "SUPER_ADMIN") throw new Error("FORBIDDEN");
   if (!uuidSchema.safeParse(id).success) return { ok: false, message: "Branch not found." };
-  const [
-    [target],
-    [activeCount],
-    userReference,
-    vehicleReference,
-    rentalReference,
-    paymentReference,
-    invoiceReference,
-    fineReference,
-    serviceReference,
-    transferReference,
-  ] = await Promise.all([
-    db.select().from(branches).where(eq(branches.id, id)).limit(1),
-    db.select({ count: count() }).from(branches).where(eq(branches.isActive, true)),
-    db
-      .select({ id: userBranches.userId })
-      .from(userBranches)
-      .where(eq(userBranches.branchId, id))
-      .limit(1),
-    db.select({ id: vehicles.id }).from(vehicles).where(eq(vehicles.branchId, id)).limit(1),
-    db.select({ id: rentals.id }).from(rentals).where(eq(rentals.branchId, id)).limit(1),
-    db.select({ id: payments.id }).from(payments).where(eq(payments.branchId, id)).limit(1),
-    db.select({ id: invoices.id }).from(invoices).where(eq(invoices.branchId, id)).limit(1),
-    db
-      .select({ id: financeFines.id })
-      .from(financeFines)
-      .where(eq(financeFines.branchId, id))
-      .limit(1),
-    db
-      .select({ id: vehicleServices.id })
-      .from(vehicleServices)
-      .where(eq(vehicleServices.branchId, id))
-      .limit(1),
-    db
-      .select({ id: vehicleTransfers.id })
-      .from(vehicleTransfers)
-      .where(eq(vehicleTransfers.fromBranchId, id))
-      .limit(1),
-  ]);
-  if (!target) return { ok: false, message: "Branch not found." };
-  if (target.isActive && (activeCount?.count ?? 0) <= 1)
-    return { ok: false, message: "The system must retain at least one active branch." };
-  if (
-    userReference.length ||
-    vehicleReference.length ||
-    rentalReference.length ||
-    paymentReference.length ||
-    invoiceReference.length ||
-    fineReference.length ||
-    serviceReference.length ||
-    transferReference.length
-  )
-    return {
-      ok: false,
-      message:
-        "This branch is connected to existing records and cannot be deleted. Deactivate it instead.",
-    };
   try {
-    await db.delete(branches).where(eq(branches.id, id));
-  } catch {
+    await db.transaction(async (tx) => {
+      const [target] = await tx.select().from(branches).where(eq(branches.id, id)).for("update");
+      if (!target) throw new Error("Branch not found.");
+      const [
+        [activeCount],
+        userReference,
+        vehicleReference,
+        rentalReference,
+        paymentReference,
+        invoiceReference,
+        fineReference,
+        serviceReference,
+        transferReference,
+      ] = await Promise.all([
+        tx.select({ count: count() }).from(branches).where(eq(branches.isActive, true)),
+        tx
+          .select({ id: userBranches.userId })
+          .from(userBranches)
+          .where(eq(userBranches.branchId, id))
+          .limit(1),
+        tx.select({ id: vehicles.id }).from(vehicles).where(eq(vehicles.branchId, id)).limit(1),
+        tx
+          .select({ id: rentals.id })
+          .from(rentals)
+          .where(
+            or(
+              eq(rentals.branchId, id),
+              eq(rentals.pickupBranchId, id),
+              eq(rentals.returnBranchId, id),
+            ),
+          )
+          .limit(1),
+        tx.select({ id: payments.id }).from(payments).where(eq(payments.branchId, id)).limit(1),
+        tx.select({ id: invoices.id }).from(invoices).where(eq(invoices.branchId, id)).limit(1),
+        tx
+          .select({ id: financeFines.id })
+          .from(financeFines)
+          .where(eq(financeFines.branchId, id))
+          .limit(1),
+        tx
+          .select({ id: vehicleServices.id })
+          .from(vehicleServices)
+          .where(eq(vehicleServices.branchId, id))
+          .limit(1),
+        tx
+          .select({ id: vehicleTransfers.id })
+          .from(vehicleTransfers)
+          .where(or(eq(vehicleTransfers.fromBranchId, id), eq(vehicleTransfers.toBranchId, id)))
+          .limit(1),
+      ]);
+      if (target.isActive && (activeCount?.count ?? 0) <= 1)
+        throw new Error("The system must retain at least one active branch.");
+      if (
+        userReference.length ||
+        vehicleReference.length ||
+        rentalReference.length ||
+        paymentReference.length ||
+        invoiceReference.length ||
+        fineReference.length ||
+        serviceReference.length ||
+        transferReference.length
+      )
+        throw new Error(
+          "This branch is connected to existing records and cannot be deleted. Deactivate it instead.",
+        );
+      await tx.delete(branches).where(eq(branches.id, id));
+    });
+  } catch (error) {
     return {
       ok: false,
       message:
-        "This branch is connected to existing records and cannot be deleted. Deactivate it instead.",
+        error instanceof Error && error.name !== "DrizzleQueryError"
+          ? error.message
+          : "This branch is connected to existing records and cannot be deleted. Deactivate it instead.",
     };
   }
   await audit("BRANCH_DELETED", "branch", id, actor.id);
   for (const locale of ["en", "ar"]) revalidatePath(`/${locale}/admin/branches`);
   return { ok: true, message: "Branch deleted successfully." };
 }
-export async function createUserAction(formData: FormData) {
+export async function createUserAction(formData: FormData): Promise<MutationResult> {
   const actor = await requirePermission("users", "create");
+  const raw = formDataToObject(formData, { arrays: ["branchIds", "permissions"] });
   const parsed = userSchema.safeParse({
-    ...Object.fromEntries(formData),
-    branchIds: [...new Set(formData.getAll("branchIds").map(String))],
-    permissions: [...new Set(formData.getAll("permissions").map(String))],
+    ...raw,
+    branchIds: [...new Set((raw.branchIds as string[]) ?? [])],
+    permissions: [...new Set((raw.permissions as string[]) ?? [])],
   });
-  if (!parsed.success)
-    return { ok: false, message: parsed.error.issues[0]?.message ?? "Enter valid user details." };
+  if (!parsed.success) {
+    const { message, fieldErrors } = zodErrorToResult(parsed.error, "Enter valid user details.");
+    return { ok: false, message, fieldErrors };
+  }
   const input = parsed.data;
   const scopeCheck = validateUserAssignment(actor, {
     role: input.role,
     branchIds: input.branchIds,
     permissions: input.permissions,
   });
-  if (!scopeCheck.ok) return scopeCheck;
+  if (!scopeCheck.ok) {
+    return {
+      ok: false,
+      message: scopeCheck.message,
+      fieldErrors: { [scopeCheck.field]: scopeCheck.message },
+    };
+  }
   try {
     await db.transaction(async (tx) => {
       if (input.branchIds.length) {
@@ -279,40 +320,55 @@ export async function createUserAction(formData: FormData) {
       typeof error === "object" && error && "cause" in error
         ? (error.cause as { code?: string } | null)?.code
         : undefined;
-    if (code === "23505")
-      return { ok: false, message: "That username is already in use. Choose another username." };
+    if (code === "23505") {
+      const message = "That username is already in use. Choose another username.";
+      return { ok: false, message, fieldErrors: { username: message } };
+    }
+    const message =
+      error instanceof Error && error.name !== "DrizzleQueryError"
+        ? error.message
+        : "We could not create this user. Please try again.";
     return {
       ok: false,
-      message:
-        error instanceof Error && error.name !== "DrizzleQueryError"
-          ? error.message
-          : "We could not create this user. Please try again.",
+      message,
+      ...(message === "One or more selected branches are invalid or inactive."
+        ? { fieldErrors: { branchIds: message } }
+        : {}),
     };
   }
   revalidateUsersPaths();
   return { ok: true, message: "User created successfully." };
 }
 
-export async function updateUserAction(id: string, formData: FormData) {
+export async function updateUserAction(id: string, formData: FormData): Promise<MutationResult> {
   const actor = await requirePermission("users", "update");
   if (!uuidSchema.safeParse(id).success) return { ok: false, message: "Invalid user identifier." };
+  const raw = formDataToObject(formData, { arrays: ["branchIds", "permissions"] });
   const parsed = userUpdateSchema.safeParse({
-    ...Object.fromEntries(formData),
-    branchIds: [...new Set(formData.getAll("branchIds").map(String))],
-    permissions: [...new Set(formData.getAll("permissions").map(String))],
+    ...raw,
+    branchIds: [...new Set((raw.branchIds as string[]) ?? [])],
+    permissions: [...new Set((raw.permissions as string[]) ?? [])],
   });
-  if (!parsed.success)
-    return { ok: false, message: parsed.error.issues[0]?.message ?? "Enter valid user details." };
+  if (!parsed.success) {
+    const { message, fieldErrors } = zodErrorToResult(parsed.error, "Enter valid user details.");
+    return { ok: false, message, fieldErrors };
+  }
   const input = parsed.data;
   const scopeCheck = validateUserAssignment(actor, {
     role: input.role,
     branchIds: input.branchIds,
     permissions: input.permissions,
   });
-  if (!scopeCheck.ok) return scopeCheck;
+  if (!scopeCheck.ok) {
+    return {
+      ok: false,
+      message: scopeCheck.message,
+      fieldErrors: { [scopeCheck.field]: scopeCheck.message },
+    };
+  }
   try {
     await db.transaction(async (tx) => {
-      const [existingUser] = await tx.select().from(users).where(eq(users.id, id)).limit(1);
+      const [existingUser] = await tx.select().from(users).where(eq(users.id, id)).for("update");
       if (!existingUser) throw new Error("User not found.");
       const [currentRoleRow] = await tx
         .select({ name: roles.name })
@@ -353,7 +409,12 @@ export async function updateUserAction(id: string, formData: FormData) {
         .from(userPermissions)
         .where(and(eq(userPermissions.userId, id), eq(userPermissions.granted, true)));
       const beforePerms = existingPerms.map((p) => `${p.module}:${p.action}`);
-      const permDiff = diffPermissions(beforePerms, input.permissions);
+      const preservedUneditablePerms =
+        actor.role === "SUPER_ADMIN"
+          ? []
+          : beforePerms.filter((perm) => !actor.permissions.has(perm));
+      const finalPermissions = [...new Set([...preservedUneditablePerms, ...input.permissions])];
+      const permDiff = diffPermissions(beforePerms, finalPermissions);
 
       await tx
         .update(users)
@@ -367,13 +428,23 @@ export async function updateUserAction(id: string, formData: FormData) {
           .insert(userBranches)
           .values(input.branchIds.map((branchId) => ({ userId: id, branchId })));
       await tx.delete(userPermissions).where(eq(userPermissions.userId, id));
-      if (input.permissions.length)
+      if (finalPermissions.length)
         await tx.insert(userPermissions).values(
-          input.permissions.map((p) => {
+          finalPermissions.map((p) => {
             const [module, action] = p.split(":");
             return { userId: id, module, action };
           }),
         );
+
+      const branchRemoved = currentBranchIds.some(
+        (branchId) => !input.branchIds.includes(branchId),
+      );
+      if (
+        id !== actor.id &&
+        (currentRole !== input.role || branchRemoved || permDiff.removed.length > 0)
+      ) {
+        await tx.delete(sessions).where(eq(sessions.userId, id));
+      }
 
       const logEntries: (typeof auditLogs.$inferInsert)[] = [
         {
@@ -406,18 +477,22 @@ export async function updateUserAction(id: string, formData: FormData) {
           metadata: {
             added: permDiff.added,
             removed: permDiff.removed,
-            total: input.permissions.length,
+            total: finalPermissions.length,
           },
         });
       await tx.insert(auditLogs).values(logEntries);
     });
   } catch (error) {
+    const message =
+      error instanceof Error && error.name !== "DrizzleQueryError"
+        ? error.message
+        : "We could not update this user. Please try again.";
     return {
       ok: false,
-      message:
-        error instanceof Error && error.name !== "DrizzleQueryError"
-          ? error.message
-          : "We could not update this user. Please try again.",
+      message,
+      ...(message === "One or more selected branches are invalid or inactive."
+        ? { fieldErrors: { branchIds: message } }
+        : {}),
     };
   }
   revalidateUsersPaths();
@@ -431,7 +506,7 @@ export async function setUserActiveAction(id: string, active: boolean) {
     return { ok: false, message: "You cannot deactivate your own account." };
   try {
     await db.transaction(async (tx) => {
-      const [existing] = await tx.select().from(users).where(eq(users.id, id)).limit(1);
+      const [existing] = await tx.select().from(users).where(eq(users.id, id)).for("update");
       if (!existing) throw new Error("User not found.");
       const [roleRow] = await tx
         .select({ name: roles.name })

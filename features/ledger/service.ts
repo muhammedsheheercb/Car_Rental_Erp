@@ -20,6 +20,7 @@ import {
   vehicles,
 } from "@/db/schema";
 import type { Identity } from "@/lib/auth";
+import { escapeLikePattern } from "@/lib/validation";
 import {
   buildRunningLedger,
   LEDGER_PAGE_SIZE,
@@ -29,18 +30,19 @@ import {
   summarizeCustomerFinancials,
 } from "./calculations";
 
-const uuidSchema = z.string().uuid();
+const uuidSchema = z.uuid();
 
 export async function searchLedgerCustomers(query: string, limit = 50) {
-  const q = query.trim();
-  const where = q
+  const q = query.trim().slice(0, 120);
+  const escaped = q ? escapeLikePattern(q) : "";
+  const where = escaped
     ? or(
-        ilike(customers.name, `%${q}%`),
-        ilike(customers.mobile, `%${q}%`),
-        ilike(customers.customerNumber, `%${q}%`),
-        ilike(customers.drivingLicenceNumber, `%${q}%`),
-        ilike(customers.civilIdNumber, `%${q}%`),
-        ilike(customers.passportNumber, `%${q}%`),
+        ilike(customers.name, `%${escaped}%`),
+        ilike(customers.mobile, `%${escaped}%`),
+        ilike(customers.customerNumber, `%${escaped}%`),
+        ilike(customers.drivingLicenceNumber, `%${escaped}%`),
+        ilike(customers.civilIdNumber, `%${escaped}%`),
+        ilike(customers.passportNumber, `%${escaped}%`),
       )
     : undefined;
 

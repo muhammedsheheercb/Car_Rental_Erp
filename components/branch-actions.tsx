@@ -7,32 +7,66 @@ import {
   deleteBranchAction,
   updateBranchAction,
 } from "@/app/[locale]/(protected)/admin/actions";
+import { FieldError, fieldErrorId } from "@/components/field-error";
+import { branchCreateSchema } from "@/features/admin/schemas";
+import type { MutationResult } from "@/lib/action-state";
+import { translateValidation } from "@/lib/i18n-helpers";
+import { useFormValidation } from "@/lib/use-form-validation";
 import { ConfirmDialog } from "./confirm-dialog";
 import { useToast } from "./toast";
 
 type Branch = { id: string; name: string; location: string; code: string };
 export function BranchActions({ branch }: { branch: Branch }) {
+  const t = useTranslations();
   const tAdmin = useTranslations("admin");
   const tCommon = useTranslations("common");
   const [editing, setEditing] = useState(false);
+  const [name, setName] = useState(branch.name);
+  const [location, setLocation] = useState(branch.location);
   const [pending, startTransition] = useTransition();
   const { show } = useToast();
-  const run = (operation: () => Promise<{ ok: boolean; message: string }>) =>
+  const { fieldErrors, formError, clearField, resetErrors, setErrors, validate } =
+    useFormValidation();
+
+  const openEdit = () => {
+    setName(branch.name);
+    setLocation(branch.location);
+    resetErrors();
+    setEditing(true);
+  };
+  const run = (operation: () => Promise<MutationResult>) =>
     startTransition(async () => {
       const result = await operation();
-      show(
-        result.message,
-        result.ok ? "success" : "error",
-        `branch:${branch.id}:${result.message}`,
-      );
-      if (result.ok) setEditing(false);
+      show(result.message, result.ok ? "success" : "error", `branch:${branch.id}:${Date.now()}`);
+      if (result.ok) {
+        resetErrors();
+        setEditing(false);
+      } else {
+        setErrors(result.message, result.fieldErrors ?? {});
+      }
     });
+  const submitEdit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const check = validate(
+      branchCreateSchema,
+      { name, location },
+      "Enter valid branch details.",
+      event.currentTarget,
+    );
+    if (!check.ok) return;
+    const formData = new FormData();
+    formData.set("name", check.data.name);
+    formData.set("location", check.data.location);
+    formData.set("code", branch.code);
+    run(() => updateBranchAction(branch.id, formData));
+  };
+  const showSummaryError = Boolean(formError && !Object.values(fieldErrors).includes(formError));
   return (
     <div className="flex flex-wrap items-center gap-1">
       <button
         type="button"
         disabled={pending}
-        onClick={() => setEditing(true)}
+        onClick={openEdit}
         className="min-h-11 px-3 text-sm text-[var(--accent)]"
       >
         {tCommon("edit")}
@@ -40,7 +74,9 @@ export function BranchActions({ branch }: { branch: Branch }) {
       <ConfirmDialog
         title={tAdmin("deleteBranchTitle", { name: branch.name })}
         description={tAdmin("deleteBranchDesc")}
-        confirmLabel={pending ? tCommon("deleting") : tCommon("delete")}
+        confirmLabel={tCommon("delete")}
+        processingLabel={tCommon("deleting")}
+        pending={pending}
         onConfirm={() => run(() => deleteBranchAction(branch.id))}
         trigger={
           <button type="button" disabled={pending} className="min-h-11 px-3 text-sm text-red-300">
@@ -51,7 +87,9 @@ export function BranchActions({ branch }: { branch: Branch }) {
       <ConfirmDialog
         title={tAdmin("deactivateBranchTitle", { name: branch.name })}
         description={tAdmin("deactivateBranchDesc")}
-        confirmLabel={pending ? tCommon("deactivating") : tCommon("deactivate")}
+        confirmLabel={tCommon("deactivate")}
+        processingLabel={tCommon("deactivating")}
+        pending={pending}
         onConfirm={() => run(() => deactivateBranchAction(branch.id))}
         trigger={
           <button
@@ -64,9 +102,17 @@ export function BranchActions({ branch }: { branch: Branch }) {
         }
       />
       {editing && (
-        <div className="fixed inset-0 z-40 grid place-items-end bg-black/70 sm:place-items-center sm:p-4">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={tAdmin("editBranch")}
+          onMouseDown={() => !pending && setEditing(false)}
+          className="fixed inset-0 z-40 grid place-items-end bg-black/70 sm:place-items-center sm:p-4"
+        >
           <form
-            action={(formData) => run(() => updateBranchAction(branch.id, formData))}
+            noValidate
+            onSubmit={submitEdit}
+            onMouseDown={(event) => event.stopPropagation()}
             className="max-h-[calc(100dvh-1rem)] w-full max-w-md overflow-y-auto rounded-t-2xl border border-[var(--edge)] bg-[var(--raised)] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] text-start sm:rounded-2xl sm:p-6"
           >
             <h2 className="text-lg font-semibold">{tAdmin("editBranch")}</h2>
@@ -74,18 +120,43 @@ export function BranchActions({ branch }: { branch: Branch }) {
               {tAdmin("branchName")}
               <input
                 required
+                minLength={2}
                 name="name"
-                defaultValue={branch.name}
+                maxLength={120}
+                value={name}
+                aria-invalid={Boolean(fieldErrors.name)}
+                aria-describedby={
+                  fieldErrors.name ? fieldErrorId(`br-${branch.id}`, "name") : undefined
+                }
+                onChange={(event) => {
+                  setName(event.target.value);
+                  clearField("name");
+                }}
                 className="mt-2 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-black/20 px-3"
               />
+              <FieldError id={fieldErrorId(`br-${branch.id}`, "name")} message={fieldErrors.name} />
             </label>
             <label className="mt-4 block text-sm">
               {tAdmin("locationCol")}
               <input
                 required
+                minLength={2}
                 name="location"
-                defaultValue={branch.location}
+                maxLength={120}
+                value={location}
+                aria-invalid={Boolean(fieldErrors.location)}
+                aria-describedby={
+                  fieldErrors.location ? fieldErrorId(`br-${branch.id}`, "location") : undefined
+                }
+                onChange={(event) => {
+                  setLocation(event.target.value);
+                  clearField("location");
+                }}
                 className="mt-2 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-black/20 px-3"
+              />
+              <FieldError
+                id={fieldErrorId(`br-${branch.id}`, "location")}
+                message={fieldErrors.location}
               />
             </label>
             <label className="mt-4 block text-sm">
@@ -96,7 +167,11 @@ export function BranchActions({ branch }: { branch: Branch }) {
                 className="mt-2 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-black/40 px-3 font-mono text-[var(--muted)]"
               />
             </label>
-            <input type="hidden" name="code" value={branch.code} />
+            {showSummaryError && (
+              <p role="alert" className="mt-3 text-sm text-red-400">
+                {translateValidation(t, formError)}
+              </p>
+            )}
             <div className="mt-6 flex flex-col-reverse gap-3 min-[360px]:flex-row min-[360px]:justify-end">
               <button
                 type="button"

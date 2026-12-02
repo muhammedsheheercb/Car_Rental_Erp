@@ -26,6 +26,10 @@ export function BookingsControls({ total, branches }: { total: number; branches:
   const to = params.get("to") ?? "";
 
   const updateParams = (updates: Record<string, string>) => {
+    if (timer.current) {
+      clearTimeout(timer.current);
+      timer.current = null;
+    }
     const next = new URLSearchParams(params.toString());
     for (const [key, value] of Object.entries(updates)) {
       const trimmed = value.trim();
@@ -56,6 +60,7 @@ export function BookingsControls({ total, branches }: { total: number; branches:
           {tRentals("searchBookings")}
           <input
             value={query}
+            maxLength={120}
             onChange={(event) => {
               const value = event.target.value;
               setQuery(value);
@@ -100,7 +105,13 @@ export function BookingsControls({ total, branches }: { total: number; branches:
           <input
             type="date"
             value={from}
-            onChange={(event) => updateParams({ from: event.target.value })}
+            onChange={(event) => {
+              const nextFrom = event.target.value;
+              updateParams({
+                from: nextFrom,
+                ...(nextFrom && to && nextFrom > to ? { to: "" } : {}),
+              });
+            }}
             className="mt-1 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-[var(--raised)] px-3 text-sm text-[var(--ink)]"
           />
         </label>
@@ -108,6 +119,7 @@ export function BookingsControls({ total, branches }: { total: number; branches:
           {tCommon("toDate")}
           <input
             type="date"
+            min={from || undefined}
             value={to}
             onChange={(event) => updateParams({ to: event.target.value })}
             className="mt-1 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-[var(--raised)] px-3 text-sm text-[var(--ink)]"

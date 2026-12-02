@@ -30,6 +30,9 @@ export function MasterSearch({
       start(() => router.replace(`${pathname}${params.size ? `?${params}` : ""}`));
     }, 280);
   }
+  useEffect(() => {
+    setValue(initialValue);
+  }, [initialValue]);
   useEffect(
     () => () => {
       if (timer.current) clearTimeout(timer.current);
@@ -40,6 +43,8 @@ export function MasterSearch({
     <div className="flex w-full min-w-0 max-w-xl flex-col gap-2 min-[360px]:flex-row">
       <input
         value={value}
+        maxLength={120}
+        aria-label={placeholder ?? tMaster("searchPlaceholder")}
         onChange={(event) => update(event.target.value)}
         placeholder={placeholder ?? tMaster("searchPlaceholder")}
         className="min-h-11 min-w-0 flex-1 rounded-lg border border-[var(--edge)] bg-[var(--surface)] px-3"

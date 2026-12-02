@@ -1,31 +1,46 @@
 "use client";
 import { useTranslations } from "next-intl";
-import { useState, useTransition } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
 import {
   saveCustomerAction,
   uploadCustomerDocumentAction,
 } from "@/app/[locale]/(protected)/customers/actions";
+import { FieldError, fieldErrorId } from "@/components/field-error";
+import { customerSchema } from "@/features/customers/schemas";
 import { translateValidation } from "@/lib/i18n-helpers";
+import { useFormValidation } from "@/lib/use-form-validation";
+import { omanTodayIso } from "@/lib/validation-primitives";
 import { CalendarInput } from "./calendar-input";
 import { DocumentPicker } from "./document-picker";
-import { useToast } from "./toast";
 
 const fields = [
   ["name", "name", true],
   ["mobile", "mobile", true],
-  ["email", "email", false],
+  ["email", "email", true],
   ["address", "address", true],
-  ["remarks", "remarks", false],
-  ["civilIdNumber", "civilIdNumber", false],
-  ["civilIdExpiry", "civilIdExpiry", false, "date"],
-  ["passportNumber", "passportNumber", false],
-  ["passportExpiry", "passportExpiry", false, "date"],
-  ["visaNumber", "visaNumber", false],
-  ["visaExpiry", "visaExpiry", false, "date"],
+  ["remarks", "remarks", true],
+  ["civilIdNumber", "civilIdNumber", true],
+  ["civilIdExpiry", "civilIdExpiry", true, "date"],
+  ["passportNumber", "passportNumber", true],
+  ["passportExpiry", "passportExpiry", true, "date"],
+  ["visaNumber", "visaNumber", true],
+  ["visaExpiry", "visaExpiry", true, "date"],
   ["drivingLicenceNumber", "drivingLicenceNumber", true],
   ["drivingLicenceExpiry", "drivingLicenceExpiry", true, "date"],
-  ["sponsorDetails", "sponsorDetails", false],
+  ["sponsorDetails", "sponsorDetails", true],
 ] as const;
+const MAX_LENGTHS: Record<string, number> = {
+  name: 160,
+  mobile: 20,
+  email: 254,
+  address: 500,
+  remarks: 2000,
+  civilIdNumber: 80,
+  passportNumber: 80,
+  visaNumber: 80,
+  drivingLicenceNumber: 80,
+  sponsorDetails: 500,
+};
 const documents = [
   ["LICENCE_FRONT", "licenceFront", true],
   ["LICENCE_BACK", "licenceBack", true],
@@ -55,61 +70,110 @@ export function CustomerWizard({
   const t = useTranslations();
   const tWiz = useTranslations("customers.wizard");
   const tCommon = useTranslations("common");
+  const formRef = useRef<HTMLFormElement>(null);
   const [step, setStep] = useState(1);
   const [data, setData] = useState<Record<string, string>>(initialData ?? {});
+  const [dirtyDetails, setDirtyDetails] = useState(!customerId);
   const [pending, start] = useTransition();
-  const [error, setError] = useState("");
   const [savedCustomerId, setSavedCustomerId] = useState(customerId);
   const [documentFiles, setDocumentFiles] = useState<
     Record<string, { file: File; width: number; height: number }>
   >({});
-  const { show } = useToast();
-  const set = (key: string, value: string) => setData((old) => ({ ...old, [key]: value }));
-  const saveDetails = () =>
+  const [uploadedTypes, setUploadedTypes] = useState<Record<string, boolean>>({});
+  const [compressingDocs, setCompressingDocs] = useState<Record<string, boolean>>({});
+  const { fieldErrors, formError, clearField, resetErrors, setErrors, validate } =
+    useFormValidation();
+  const todayIso = useMemo(() => omanTodayIso(), []);
+  const anyCompressing = Object.values(compressingDocs).some(Boolean);
+
+  const set = (key: string, value: string) => {
+    setData((old) => ({ ...old, [key]: value }));
+    setDirtyDetails(true);
+    clearField(key);
+    if (key.endsWith("Number")) clearField(key.replace(/Number$/, "Expiry"));
+    if (key.endsWith("Expiry")) clearField(key.replace(/Expiry$/, "Number"));
+  };
+
+  const buildPayload = () => Object.fromEntries(fields.map(([key]) => [key, data[key] ?? ""]));
+
+  const validateDetails = (): boolean => {
+    const check = validate(
+      customerSchema,
+      buildPayload(),
+      "Check the customer details.",
+      formRef.current,
+    );
+    return check.ok;
+  };
+
+  const continueToDocuments = () => {
+    if (!validateDetails()) return;
+    resetErrors();
+    setStep(2);
+  };
+
+  const submitDocuments = () => {
+    resetErrors();
+    if (!validateDetails()) {
+      setStep(1);
+      return;
+    }
+    const missing = documents.filter(
+      ([type, , required]) =>
+        required &&
+        !documentFiles[type] &&
+        !uploadedTypes[type] &&
+        !existingDocuments.some((document) => document.type === type),
+    );
+    if (missing.length) {
+      setErrors("Licence front, licence back, and signature are required.");
+      return;
+    }
     start(async () => {
-      const result = await saveCustomerAction(data, savedCustomerId);
-      if (!result.ok) {
-        setError(translateValidation(t, result.message));
-        return;
+      let currentId = savedCustomerId;
+      if (!currentId || dirtyDetails) {
+        const saved = await saveCustomerAction(buildPayload(), currentId);
+        if (!saved.ok || !saved.id) {
+          setErrors(saved.message, saved.fieldErrors ?? {});
+          setStep(1);
+          return;
+        }
+        currentId = saved.id;
+        setSavedCustomerId(saved.id);
+        setDirtyDetails(false);
       }
-      setSavedCustomerId(result.id);
-      setError("");
-      setStep(2);
-      show(result.message);
-    });
-  const submitDocuments = () =>
-    start(async () => {
-      if (!savedCustomerId)
-        return setError(
-          translateValidation(t, "Save customer details before uploading documents."),
-        );
-      const missing = documents.filter(
-        ([type, , required]) =>
-          required &&
-          !documentFiles[type] &&
-          !existingDocuments.some((document) => document.type === type),
-      );
-      if (missing.length)
-        return setError(
-          translateValidation(t, "Licence front, licence back, and signature are required."),
-        );
       for (const [type, item] of Object.entries(documentFiles)) {
+        if (uploadedTypes[type]) continue;
         const result = await uploadCustomerDocumentAction(
-          savedCustomerId,
+          currentId,
           type as "LICENCE_FRONT" | "LICENCE_BACK" | "SIGNATURE",
           item.file,
           item.width,
           item.height,
         );
-        if (!result.ok) return setError(translateValidation(t, result.message));
+        if (!result.ok) {
+          setErrors(result.message);
+          return;
+        }
+        setUploadedTypes((old) => ({ ...old, [type]: true }));
       }
       if (onSuccess) onSuccess("Customer saved with documents.");
       else if (returnTo) {
         const target = new URL(returnTo, window.location.origin);
-        target.searchParams.set("customerId", savedCustomerId);
+        target.searchParams.set("customerId", currentId);
         window.location.assign(`${target.pathname}${target.search}`);
       } else window.location.assign(`/${locale}/customers`);
     });
+  };
+
+  const handleFormSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (step === 1) continueToDocuments();
+    else submitDocuments();
+  };
+
+  const showSummaryError = Boolean(formError && !Object.values(fieldErrors).includes(formError));
+
   return (
     <div className="mx-auto max-w-4xl">
       <p className="text-sm text-[var(--accent)]">
@@ -127,7 +191,10 @@ export function CustomerWizard({
       <div className="mt-6 grid grid-cols-2 gap-2 text-sm">
         <button
           type="button"
-          onClick={() => setStep(1)}
+          onClick={() => {
+            resetErrors();
+            setStep(1);
+          }}
           className={
             step === 1
               ? "border-b-2 border-[var(--accent)] pb-2"
@@ -138,7 +205,14 @@ export function CustomerWizard({
         </button>
         <button
           type="button"
-          onClick={() => setStep(2)}
+          onClick={() => {
+            if (step === 1) {
+              continueToDocuments();
+            } else {
+              resetErrors();
+              setStep(2);
+            }
+          }}
           className={
             step === 2
               ? "border-b-2 border-[var(--accent)] pb-2"
@@ -148,28 +222,48 @@ export function CustomerWizard({
           {tWiz("step2")}
         </button>
       </div>
-      <section className="mt-6 rounded-2xl border border-[var(--edge)] bg-[var(--surface)] p-5">
+      <form
+        ref={formRef}
+        method="post"
+        noValidate
+        onSubmit={handleFormSubmit}
+        className="mt-6 rounded-2xl border border-[var(--edge)] bg-[var(--surface)] p-5"
+      >
         {step === 1 ? (
           <div className="grid gap-4 sm:grid-cols-2">
             {fields.map(([key, labelKey, required, type]) => (
               <label key={key} htmlFor={key} className="text-sm">
                 {tWiz(labelKey)}
+                {required ? " *" : ""}
                 {type === "date" ? (
                   <CalendarInput
                     id={key}
                     required={required}
+                    min={todayIso}
+                    ariaInvalid={Boolean(fieldErrors[key])}
                     value={data[key] ?? ""}
                     onChange={(value) => set(key, value)}
                   />
                 ) : (
                   <input
+                    id={key}
+                    name={key}
                     required={required}
-                    type={type ?? (key === "email" ? "email" : "text")}
+                    type={key === "mobile" ? "tel" : (type ?? (key === "email" ? "email" : "text"))}
+                    inputMode={key === "mobile" ? "tel" : undefined}
+                    maxLength={MAX_LENGTHS[key]}
+                    aria-invalid={Boolean(fieldErrors[key]) || undefined}
+                    aria-describedby={fieldErrors[key] ? fieldErrorId("cust", key) : undefined}
                     value={data[key] ?? ""}
                     onChange={(e) => set(key, e.target.value)}
                     className="mt-2 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-black/20 px-3"
                   />
                 )}
+                <FieldError
+                  id={fieldErrorId("cust", key)}
+                  message={fieldErrors[key]}
+                  className="mt-1 text-xs text-red-300"
+                />
               </label>
             ))}
           </div>
@@ -181,14 +275,18 @@ export function CustomerWizard({
                 label={tWiz(labelKey)}
                 required={required}
                 existing={existingDocuments.find((document) => document.type === key)}
-                onChange={(file, width, height) =>
+                onStatusChange={({ compressing }) =>
+                  setCompressingDocs((old) => ({ ...old, [key]: compressing }))
+                }
+                onChange={(file, width, height) => {
+                  setUploadedTypes((old) => ({ ...old, [key]: false }));
                   setDocumentFiles((old) => {
                     const next = { ...old };
                     if (file) next[key] = { file, width, height };
                     else delete next[key];
                     return next;
-                  })
-                }
+                  });
+                }}
               />
             ))}
           </div>
@@ -196,7 +294,10 @@ export function CustomerWizard({
         <div className="mt-7 flex justify-between">
           <button
             type="button"
-            onClick={() => setStep(1)}
+            onClick={() => {
+              resetErrors();
+              setStep(1);
+            }}
             disabled={step === 1}
             className="min-h-11 px-4"
           >
@@ -204,19 +305,19 @@ export function CustomerWizard({
           </button>
           {step === 1 ? (
             <button
-              type="button"
+              key="cust-continue"
+              type="submit"
               disabled={pending}
-              onClick={saveDetails}
               className="min-h-11 rounded-lg bg-[var(--accent)] px-4 text-black disabled:opacity-60"
             >
               {pending ? tCommon("saving") : tCommon("continue")}
             </button>
           ) : (
             <button
-              type="button"
-              disabled={pending}
-              onClick={submitDocuments}
-              className="min-h-11 rounded-lg bg-[var(--accent)] px-4 text-black"
+              key="cust-submit"
+              type="submit"
+              disabled={pending || anyCompressing}
+              className="min-h-11 rounded-lg bg-[var(--accent)] px-4 text-black disabled:opacity-60"
             >
               {pending
                 ? customerId
@@ -228,12 +329,12 @@ export function CustomerWizard({
             </button>
           )}
         </div>
-        {error && (
+        {showSummaryError && (
           <p role="alert" className="mt-4 text-red-300">
-            {error}
+            {translateValidation(t, formError)}
           </p>
         )}
-      </section>
+      </form>
     </div>
   );
 }

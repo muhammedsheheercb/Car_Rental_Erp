@@ -146,8 +146,8 @@ export function buildRunningLedger(
 
   const withRunning: ComputedLedgerEntry[] = [];
   for (const row of chronological) {
-    const debit = Math.trunc(Number(row.debitBaisa) || 0);
-    const credit = Math.trunc(Number(row.creditBaisa) || 0);
+    const debit = Math.max(0, Math.trunc(Number(row.debitBaisa) || 0));
+    const credit = Math.max(0, Math.trunc(Number(row.creditBaisa) || 0));
     totalDebitBaisa += debit;
     totalCreditBaisa += credit;
     runningBalanceBaisa += debit - credit;

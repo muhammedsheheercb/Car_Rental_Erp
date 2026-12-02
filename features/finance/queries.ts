@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db/client";
 import { branches, customers, rentals, users, vehicles } from "@/db/schema";
 import { formatOmanDateTime } from "@/features/rentals/booking-calculations";
@@ -26,7 +26,11 @@ export async function bookingRows(
     .innerJoin(users, eq(users.id, rentals.createdBy))
     .where(
       and(
-        actor.role === "SUPER_ADMIN" ? undefined : inArray(rentals.branchId, actor.branchIds),
+        actor.role === "SUPER_ADMIN"
+          ? undefined
+          : actor.branchIds.length
+            ? inArray(rentals.branchId, actor.branchIds)
+            : sql`false`,
         filter?.rentalId ? eq(rentals.id, filter.rentalId) : undefined,
         filter?.status ? eq(rentals.status, filter.status) : undefined,
       ),
@@ -34,13 +38,21 @@ export async function bookingRows(
 }
 export function bookingOption(row: Awaited<ReturnType<typeof bookingRows>>[number]) {
   const { rental: r, customer: c, vehicle: v } = row;
+  const now = new Date();
+  const cappedActiveTo =
+    r.status === "ACTIVE"
+      ? new Date(
+          Math.max(r.startsAt.getTime(), Math.min(now.getTime(), r.expectedReturnAt.getTime())),
+        )
+      : r.expectedReturnAt;
+  const effectiveTo = r.actualReturnAt ?? cappedActiveTo;
   return {
     id: r.id,
     name: `${r.agreementNumber} · ${c.name} · ${v.vehicleNumber} · ${v.registrationNumber}`,
     vehicleId: v.id,
     registration: v.registrationNumber,
     from: formatOmanDateTime(r.startsAt),
-    to: formatOmanDateTime(r.actualReturnAt ?? r.expectedReturnAt),
+    to: formatOmanDateTime(effectiveTo),
     snapshot: {
       "Booking Number": r.agreementNumber,
       "Out Date / Time (Oman)": formatOmanDateTime(r.startsAt),

@@ -1,5 +1,7 @@
+import { sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   date,
   index,
   integer,
@@ -152,7 +154,10 @@ export const userRoles = pgTable(
       .references(() => roles.id, { onDelete: "restrict" }),
     ...timestamps,
   },
-  (table) => [primaryKey({ columns: [table.userId, table.roleId] })],
+  (table) => [
+    primaryKey({ columns: [table.userId, table.roleId] }),
+    uniqueIndex("user_roles_one_per_user").on(table.userId),
+  ],
 );
 
 export const userBranches = pgTable(
@@ -181,7 +186,13 @@ export const userPermissions = pgTable(
     granted: boolean("granted").default(true).notNull(),
     ...timestamps,
   },
-  (table) => [uniqueIndex("user_permission_unique").on(table.userId, table.module, table.action)],
+  (table) => [
+    uniqueIndex("user_permission_unique").on(table.userId, table.module, table.action),
+    check(
+      "user_permissions_allowlist_check",
+      sql`${table.module} IN ('dashboard','branches','users','fleet','customers','bookings','rentals','finance','reports','settings') AND ${table.action} IN ('create','read','update','delete','print','export','approve','override_price')`,
+    ),
+  ],
 );
 
 export const sessions = pgTable(
@@ -201,6 +212,7 @@ export const sessions = pgTable(
   (table) => [
     uniqueIndex("sessions_token_hash_unique").on(table.tokenHash),
     index("sessions_user_index").on(table.userId),
+    check("sessions_expires_after_created_check", sql`${table.expiresAt} > ${table.createdAt}`),
   ],
 );
 
@@ -319,6 +331,10 @@ export const vehicles = pgTable(
     uniqueIndex("vehicles_registration_unique").on(table.registrationNumber),
     uniqueIndex("vehicles_chassis_unique").on(table.chassisNumber),
     index("vehicles_branch_index").on(table.branchId),
+    check(
+      "vehicles_domain_check",
+      sql`${table.year} >= 1980 AND ${table.cylinderCount} BETWEEN 1 AND 16 AND ${table.seatCount} BETWEEN 1 AND 80 AND ${table.currentOdometerKm} >= 0`,
+    ),
   ],
 );
 
@@ -349,7 +365,13 @@ export const vehicleServiceSettings = pgTable(
     gearOilIntervalKm: integer("gear_oil_interval_km").notNull(),
     ...timestamps,
   },
-  (table) => [uniqueIndex("vehicle_service_settings_vehicle_unique").on(table.vehicleId)],
+  (table) => [
+    uniqueIndex("vehicle_service_settings_vehicle_unique").on(table.vehicleId),
+    check(
+      "vehicle_service_settings_nonneg_check",
+      sql`${table.lastEngineServiceKm} >= 0 AND ${table.lastGearOilChangeKm} >= 0 AND ${table.engineServiceIntervalKm} > 0 AND ${table.gearOilIntervalKm} > 0`,
+    ),
+  ],
 );
 export const vehicleRegistrations = pgTable(
   "vehicle_registrations",
@@ -398,6 +420,14 @@ export const vehiclePricing = pgTable(
   },
   (table) => [
     uniqueIndex("vehicle_pricing_vehicle_period_unique").on(table.vehicleId, table.period),
+    check(
+      "pricing_late_policy_check",
+      sql`${table.lateGraceMinutes} >= 0 AND ${table.lateWindowHours} BETWEEN 0 AND 23 AND ${table.lateGraceMinutes} + ${table.lateWindowHours} * 60 < 1440 AND ${table.overdueFineBaisa} >= 0`,
+    ),
+    check(
+      "vehicle_pricing_amounts_check",
+      sql`${table.listRentBaisa} >= 0 AND ${table.minimumRentBaisa} >= 0 AND ${table.minimumRentBaisa} <= ${table.listRentBaisa} AND ${table.includedKm} >= 0 AND ${table.excessKmChargeBaisa} >= 0 AND ${table.lateFeeBaisa} >= 0`,
+    ),
   ],
 );
 export const vehicleOdometerHistory = pgTable(
@@ -414,7 +444,10 @@ export const vehicleOdometerHistory = pgTable(
     note: text("note"),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
-  (table) => [index("vehicle_odometer_vehicle_index").on(table.vehicleId, table.createdAt)],
+  (table) => [
+    index("vehicle_odometer_vehicle_index").on(table.vehicleId, table.createdAt),
+    check("vehicle_odometer_history_nonneg_check", sql`${table.odometerKm} >= 0`),
+  ],
 );
 
 export const customers = pgTable(
@@ -444,8 +477,12 @@ export const customers = pgTable(
     uniqueIndex("customers_number_unique").on(table.customerNumber),
     uniqueIndex("customers_mobile_unique").on(table.mobile),
     uniqueIndex("customers_driving_licence_unique").on(table.drivingLicenceNumber),
-    uniqueIndex("customers_civil_id_unique").on(table.civilIdNumber),
-    uniqueIndex("customers_passport_unique").on(table.passportNumber),
+    uniqueIndex("customers_civil_id_unique")
+      .on(table.civilIdNumber)
+      .where(sql`${table.civilIdNumber} IS NOT NULL`),
+    uniqueIndex("customers_passport_unique")
+      .on(table.passportNumber)
+      .where(sql`${table.passportNumber} IS NOT NULL`),
     index("customers_name_index").on(table.name),
   ],
 );
@@ -464,7 +501,13 @@ export const customerDocuments = pgTable(
     height: integer("height").notNull(),
     ...timestamps,
   },
-  (table) => [uniqueIndex("customer_document_type_unique").on(table.customerId, table.type)],
+  (table) => [
+    uniqueIndex("customer_document_type_unique").on(table.customerId, table.type),
+    check(
+      "customer_documents_media_check",
+      sql`${table.contentType} IN ('image/png','image/jpeg','image/webp') AND ${table.sizeBytes} BETWEEN 1 AND 5242880 AND ${table.width} BETWEEN 1 AND 16384 AND ${table.height} BETWEEN 1 AND 16384`,
+    ),
+  ],
 );
 export const customerBlacklist = pgTable(
   "customer_blacklist",
@@ -482,7 +525,14 @@ export const customerBlacklist = pgTable(
     actorId: uuid("actor_id").references(() => users.id, { onDelete: "set null" }),
     ...timestamps,
   },
-  (table) => [index("customer_blacklist_customer_index").on(table.customerId, table.createdAt)],
+  (table) => [
+    index("customer_blacklist_customer_index").on(table.customerId, table.createdAt),
+    uniqueIndex("customer_blacklist_one_active").on(table.customerId).where(sql`${table.isActive}`),
+    check(
+      "customer_blacklist_dates_check",
+      sql`${table.startsAt} IS NULL OR ${table.endsAt} IS NULL OR ${table.endsAt} >= ${table.startsAt}`,
+    ),
+  ],
 );
 
 // Financial values are integer baisa (1 OMR = 1,000 baisa). This keeps agreements,
@@ -589,9 +639,23 @@ export const rentals = pgTable(
   },
   (table) => [
     uniqueIndex("rentals_agreement_number_unique").on(table.agreementNumber),
+    // Enforced alongside SQL migration 0016_rental_overlap_exclusion (EXCLUDE USING gist
+    // on (vehicle_id WITH =, tstzrange(starts_at, expected_return_at, '[)') WITH &&)
+    // WHERE status IN ('RESERVED', 'ACTIVE')) to prevent double bookings at the DB level.
+    uniqueIndex("rentals_one_active_vehicle")
+      .on(table.vehicleId)
+      .where(sql`${table.status} = 'ACTIVE'`),
     index("rentals_vehicle_status_dates_index").on(table.vehicleId, table.status, table.startsAt),
     index("rentals_branch_status_index").on(table.branchId, table.status, table.startsAt),
     index("rentals_customer_index").on(table.customerId, table.createdAt),
+    check(
+      "rental_late_policy_check",
+      sql`${table.lateGraceMinutes} >= 0 AND ${table.lateWindowHours} BETWEEN 0 AND 23 AND ${table.lateGraceMinutes} + ${table.lateWindowHours} * 60 < 1440 AND ${table.overdueFineBaisa} >= 0 AND ${table.additionalDayRentBaisa} >= 0 AND ${table.cancellationWindowMinutes} >= 0`,
+    ),
+    check(
+      "rentals_domain_check",
+      sql`${table.rentDuration} >= 1 AND ${table.freeKm} >= 0 AND ${table.includedKm} >= 0 AND ${table.excessKmChargeBaisa} >= 0 AND ${table.lateFeeBaisa} >= 0 AND ${table.subtotalBaisa} >= 0 AND ${table.taxBaisa} >= 0 AND ${table.totalBaisa} >= 0 AND (${table.pickupOdometerKm} IS NULL OR ${table.pickupOdometerKm} >= 0) AND (${table.returnOdometerKm} IS NULL OR ${table.returnOdometerKm} >= 0) AND (${table.pickupOdometerKm} IS NULL OR ${table.returnOdometerKm} IS NULL OR ${table.returnOdometerKm} >= ${table.pickupOdometerKm})`,
+    ),
   ],
 );
 
@@ -647,6 +711,10 @@ export const payments = pgTable(
     uniqueIndex("payments_request_unique").on(table.requestId),
     index("payments_customer_index").on(table.customerId, table.receivedAt),
     index("payments_rental_index").on(table.rentalId, table.receivedAt),
+    check(
+      "payments_kind_check",
+      sql`${table.kind} IN ('ADVANCE','RECEIPT','PAYBACK','REVERSAL') AND ${table.amountBaisa} > 0`,
+    ),
   ],
 );
 
@@ -693,7 +761,16 @@ export const vehicleTransfers = pgTable(
       .references(() => users.id, { onDelete: "restrict" }),
     ...timestamps,
   },
-  (table) => [index("vehicle_transfers_vehicle_index").on(table.vehicleId, table.transferredAt)],
+  (table) => [
+    index("vehicle_transfers_vehicle_index").on(table.vehicleId, table.transferredAt),
+    uniqueIndex("vehicle_transfers_one_open_vehicle")
+      .on(table.vehicleId)
+      .where(sql`${table.receivedAt} IS NULL`),
+    check(
+      "vehicle_transfers_received_check",
+      sql`${table.receivedAt} IS NULL OR ${table.receivedAt} >= ${table.transferredAt}`,
+    ),
+  ],
 );
 
 export const vehicleServices = pgTable(
@@ -729,7 +806,16 @@ export const vehicleServices = pgTable(
       .references(() => users.id, { onDelete: "restrict" }),
     ...timestamps,
   },
-  (table) => [index("vehicle_services_due_index").on(table.vehicleId, table.status, table.dueDate)],
+  (table) => [
+    index("vehicle_services_due_index").on(table.vehicleId, table.status, table.dueDate),
+    uniqueIndex("vehicle_services_one_in_progress")
+      .on(table.vehicleId)
+      .where(sql`${table.status} = 'IN_PROGRESS'`),
+    check(
+      "vehicle_services_odometer_check",
+      sql`(${table.kmReading} IS NULL OR ${table.kmReading} >= 0) AND (${table.serviceOdometerKm} IS NULL OR ${table.serviceOdometerKm} >= 0) AND (${table.dueOdometerKm} IS NULL OR ${table.dueOdometerKm} >= 0)`,
+    ),
+  ],
 );
 
 export const rentalExtensions = pgTable(
@@ -803,7 +889,13 @@ export const vehicleDamageEvidence = pgTable(
       .references(() => users.id, { onDelete: "restrict" }),
     recordedAt: timestamp("recorded_at", { withTimezone: true }).defaultNow().notNull(),
   },
-  (table) => [index("vehicle_damage_rental_phase_index").on(table.rentalId, table.phase)],
+  (table) => [
+    index("vehicle_damage_rental_phase_index").on(table.rentalId, table.phase),
+    check(
+      "vehicle_damage_evidence_phase_check",
+      sql`${table.phase} IN ('BEFORE_RENTAL', 'DURING_RENTAL', 'AFTER_RETURN')`,
+    ),
+  ],
 );
 
 export const paymentCorrections = pgTable(
@@ -937,7 +1029,13 @@ export const rentalVehicleSwaps = pgTable(
       .references(() => users.id, { onDelete: "restrict" }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
-  (t) => [index("rental_swaps_booking_index").on(t.rentalId, t.transferredAt)],
+  (t) => [
+    index("rental_swaps_booking_index").on(t.rentalId, t.transferredAt),
+    check(
+      "rental_vehicle_swaps_odometer_check",
+      sql`${t.startingKm} >= 0 AND ${t.newStartingKm} >= 0`,
+    ),
+  ],
 );
 export const invoices = pgTable(
   "invoices",
@@ -968,7 +1066,16 @@ export const invoices = pgTable(
       .references(() => users.id, { onDelete: "restrict" }),
     ...timestamps,
   },
-  (t) => [index("invoices_booking_index").on(t.rentalId)],
+  (t) => [
+    index("invoices_booking_index").on(t.rentalId),
+    uniqueIndex("invoices_one_finalized_booking")
+      .on(t.rentalId)
+      .where(sql`${t.status} = 'FINALIZED'`),
+    check(
+      "invoices_discount_bounds_check",
+      sql`${t.discountBaisa} <= ${t.subtotalBaisa} + ${t.washingBaisa} + ${t.petrolBaisa}`,
+    ),
+  ],
 );
 export const invoiceHistory = pgTable("invoice_history", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -1033,7 +1140,10 @@ export const userSignatures = pgTable(
       .references(() => users.id, { onDelete: "restrict" }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
-  (t) => [index("user_signatures_user_index").on(t.userId, t.createdAt)],
+  (t) => [
+    index("user_signatures_user_index").on(t.userId, t.createdAt),
+    uniqueIndex("user_signatures_one_current").on(t.userId).where(sql`${t.isCurrent}`),
+  ],
 );
 export const vehicleImages = pgTable(
   "vehicle_images",
@@ -1053,5 +1163,8 @@ export const vehicleImages = pgTable(
       .references(() => users.id, { onDelete: "restrict" }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
-  (t) => [index("vehicle_images_vehicle_index").on(t.vehicleId, t.createdAt)],
+  (t) => [
+    index("vehicle_images_vehicle_index").on(t.vehicleId, t.createdAt),
+    uniqueIndex("vehicle_images_one_primary").on(t.vehicleId).where(sql`${t.isPrimary}`),
+  ],
 );

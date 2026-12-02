@@ -1,16 +1,20 @@
 "use server";
-import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { db } from "@/db/client";
-import { rentals } from "@/db/schema";
+import { rentalErrorResult } from "@/features/rentals/errors";
 import { deleteBooking, updateBooking } from "@/features/rentals/lifecycle";
+import { checkoutSchema, reservationSchema } from "@/features/rentals/schemas";
 import { activateRental, createReservation } from "@/features/rentals/service";
-import { can, requireIdentity, requirePermission } from "@/lib/auth";
-import { reservationSchema } from "@/lib/validation";
-
-const uuidSchema = z.string().uuid();
+import {
+  type ActionState,
+  actionError,
+  formDataToObject,
+  formDataToStringRecord,
+  type MutationResult,
+  zodErrorToResult,
+} from "@/lib/action-state";
+import { requireIdentity, requirePermission } from "@/lib/auth";
 
 function revalidateRentalPaths(id?: string) {
   for (const locale of ["en", "ar"]) {
@@ -20,75 +24,108 @@ function revalidateRentalPaths(id?: string) {
   }
 }
 
-export async function createReservationAction(_previous: { error: string }, formData: FormData) {
-  const locale = formData.get("locale") === "ar" ? "ar" : "en";
+export async function createReservationAction(
+  _previous: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const raw = formDataToObject(formData);
+  const preserved = formDataToStringRecord(formData);
+  const locale = raw.locale === "ar" ? "ar" : "en";
   try {
-    const actor = await requirePermission("rentals", "create", String(formData.get("branchId")));
-    const parsed = reservationSchema.safeParse(Object.fromEntries(formData));
-    if (!parsed.success)
-      return { error: parsed.error.issues[0]?.message ?? "Check the reservation details." };
-    if (parsed.data.startsAt.getTime() < Date.now() - 15 * 60 * 1000)
-      return { error: "Pickup date and time cannot be in the past." };
-    // The service owns parsing and return-date calculation; never trust a client-computed total.
-    await createReservation(Object.fromEntries(formData), actor);
+    const parsed = reservationSchema.safeParse(raw);
+    if (!parsed.success) {
+      const { message, fieldErrors } = zodErrorToResult(
+        parsed.error,
+        "Check the reservation details.",
+      );
+      return actionError(message, fieldErrors, preserved);
+    }
+    const actor = await requirePermission("rentals", "create", parsed.data.branchId);
+    if (parsed.data.startsAt.getTime() < Date.now() - 15 * 60 * 1000) {
+      return actionError(
+        "Pickup date and time cannot be in the past.",
+        { startsAt: "Pickup date and time cannot be in the past." },
+        preserved,
+      );
+    }
+    // Pass already-parsed DTO so reservationSchema is never parsed twice; service owns DB pricing/totals.
+    await createReservation(parsed.data, actor);
   } catch (error) {
     if (error instanceof Error && "digest" in error) throw error;
-    return {
-      error:
-        error instanceof Error && error.name !== "DrizzleQueryError"
-          ? error.message
-          : "Could not create reservation.",
-    };
+    if (error instanceof z.ZodError) {
+      const { message, fieldErrors } = zodErrorToResult(error, "Check the reservation details.");
+      return actionError(message, fieldErrors, preserved);
+    }
+    const { message, fieldErrors } = rentalErrorResult(error, {
+      fallback: "Could not create reservation.",
+      odometerField: "pickupOdometerKm",
+    });
+    return actionError(message, fieldErrors, preserved);
   }
   revalidateRentalPaths();
   redirect(`/${locale}/rentals`);
 }
 
-export async function updateBookingAction(formData: FormData) {
+export async function updateBookingAction(formData: FormData): Promise<MutationResult> {
   const actor = await requireIdentity();
-  const id = String(formData.get("rentalId") ?? "");
+  const raw = formDataToObject(formData);
+  const id = typeof raw.rentalId === "string" ? raw.rentalId : "";
   try {
-    await updateBooking(Object.fromEntries(formData), actor);
+    await updateBooking(raw, actor);
   } catch (error) {
+    if (error instanceof z.ZodError) {
+      const { message, fieldErrors } = zodErrorToResult(
+        error,
+        "Check the booking fields and try again.",
+      );
+      return { ok: false, message, fieldErrors };
+    }
+    const { message, fieldErrors } = rentalErrorResult(error, {
+      fallback: "Could not update booking.",
+      odometerField: "pickupOdometerKm",
+    });
     return {
       ok: false,
-      message:
-        error instanceof Error && error.name === "ZodError"
-          ? "Check the booking fields and try again."
-          : error instanceof Error && error.name !== "DrizzleQueryError"
-            ? error.message
-            : "Could not update booking.",
+      message,
+      ...(Object.keys(fieldErrors).length ? { fieldErrors } : {}),
     };
   }
   revalidateRentalPaths(id);
   return { ok: true, message: "Booking updated successfully." };
 }
 
-export async function activateBookingAction(rentalId: string, startingKm: number) {
+export async function activateBookingAction(
+  rentalId: string,
+  startingKm: number,
+): Promise<MutationResult> {
   const actor = await requireIdentity();
-  if (!uuidSchema.safeParse(rentalId).success)
-    return { ok: false, message: "Invalid booking identifier." };
-  if (!Number.isInteger(startingKm) || startingKm < 0 || startingKm > 9_999_999)
-    return { ok: false, message: "Enter a valid non-negative starting odometer reading." };
+  const parsed = checkoutSchema.safeParse({ rentalId, startingKm });
+  if (!parsed.success) {
+    const { message, fieldErrors } = zodErrorToResult(
+      parsed.error,
+      "Enter a valid starting odometer reading.",
+    );
+    return { ok: false, message, fieldErrors };
+  }
   try {
-    const [rental] = await db.select().from(rentals).where(eq(rentals.id, rentalId)).limit(1);
-    if (!rental || !can(actor, "rentals", "update", rental.branchId))
-      return { ok: false, message: "You do not have permission to start this rental." };
-    await activateRental(rentalId, startingKm, actor.id);
+    await activateRental(parsed.data.rentalId, parsed.data.startingKm, actor);
   } catch (error) {
+    const { message, fieldErrors } = rentalErrorResult(error, {
+      fallback: "Could not start rental.",
+      forbiddenMessage: "You do not have permission to start this rental.",
+      odometerField: "startingKm",
+    });
     return {
       ok: false,
-      message:
-        error instanceof Error && error.name !== "DrizzleQueryError"
-          ? error.message
-          : "Could not start rental.",
+      message,
+      ...(Object.keys(fieldErrors).length ? { fieldErrors } : {}),
     };
   }
-  revalidateRentalPaths(rentalId);
+  revalidateRentalPaths(parsed.data.rentalId);
   return { ok: true, message: "Rental started (vehicle checked out)." };
 }
 
-export async function deleteBookingAction(rentalId: string) {
+export async function deleteBookingAction(rentalId: string): Promise<MutationResult> {
   const actor = await requireIdentity();
   try {
     await deleteBooking(rentalId, actor);

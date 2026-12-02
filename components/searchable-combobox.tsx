@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 type Option = { id: string; name: string };
 export function SearchableCombobox({
@@ -9,15 +9,27 @@ export function SearchableCombobox({
   value,
   options,
   disabled,
+  name,
+  required = false,
+  allowClear = true,
+  ariaInvalid,
+  ariaDescribedBy,
   onChange,
 }: {
   label: string;
   value: string;
   options: Option[];
   disabled?: boolean;
+  name?: string;
+  required?: boolean;
+  allowClear?: boolean;
+  ariaInvalid?: boolean;
+  ariaDescribedBy?: string;
   onChange: (id: string) => void;
 }) {
   const t = useTranslations("common");
+  const labelId = useId();
+  const listboxId = useId();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
@@ -44,11 +56,22 @@ export function SearchableCombobox({
   };
   return (
     <div ref={root} className="relative min-w-0 overflow-visible">
-      <span className="block text-sm">{label}</span>
+      <span id={labelId} className="block text-sm">
+        {label}
+        {required ? " *" : ""}
+      </span>
+      {name && <input type="hidden" name={name} value={value} />}
       <button
         type="button"
-        disabled={disabled}
+        role="combobox"
+        aria-labelledby={labelId}
+        aria-haspopup="listbox"
+        aria-controls={open ? listboxId : undefined}
         aria-expanded={open}
+        aria-required={required || undefined}
+        aria-invalid={ariaInvalid || undefined}
+        aria-describedby={ariaDescribedBy}
+        disabled={disabled}
         onClick={() => setOpen((prev) => !prev)}
         className="mt-2 flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-[var(--edge)] bg-[var(--raised)] px-3 text-start text-[var(--ink)] transition-colors hover:border-[#9A7B4F] disabled:cursor-not-allowed disabled:opacity-50"
       >
@@ -64,7 +87,7 @@ export function SearchableCombobox({
           ⌄
         </span>
       </button>
-      {value && (
+      {value && allowClear && (
         <button
           type="button"
           onClick={() => onChange("")}
@@ -76,6 +99,7 @@ export function SearchableCombobox({
       {open && !disabled && (
         <div className="absolute inset-x-0 top-full z-50 mt-1 w-full min-w-0 rounded-xl border border-[var(--edge)] bg-[var(--surface)] p-2 text-[var(--ink)] shadow-2xl">
           <input
+            aria-label={t("searchField", { label: label.toLocaleLowerCase() })}
             value={query}
             onChange={(event) => {
               setQuery(event.target.value);
@@ -99,7 +123,7 @@ export function SearchableCombobox({
             placeholder={t("searchField", { label: label.toLocaleLowerCase() })}
             className="min-h-11 w-full rounded-lg border border-[var(--edge)] bg-[var(--raised)] px-3 text-sm text-[var(--ink)] placeholder:text-[var(--muted)] focus:border-[var(--accent-ink)] focus:bg-[var(--surface)]"
           />
-          <div className="mt-2 max-h-60 space-y-0.5 overflow-y-auto">
+          <div id={listboxId} role="listbox" className="mt-2 max-h-60 space-y-0.5 overflow-y-auto">
             {results.length ? (
               results.map((option, index) => {
                 const isActive = active === index;
@@ -108,6 +132,8 @@ export function SearchableCombobox({
                   <button
                     key={option.id}
                     type="button"
+                    role="option"
+                    aria-selected={isSelected}
                     onMouseEnter={() => setActive(index)}
                     onMouseDown={(event) => {
                       event.preventDefault();

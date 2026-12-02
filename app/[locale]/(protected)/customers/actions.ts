@@ -17,49 +17,70 @@ import {
   vehicleDamageEvidence,
   vehicleServices,
 } from "@/db/schema";
+import {
+  blacklistCreateSchema,
+  blacklistUpdateSchema,
+  customerDocumentUploadSchema,
+  customerSchema,
+} from "@/features/customers/schemas";
+import { type FieldErrors, type MutationResult, zodErrorToResult } from "@/lib/action-state";
 import { can, requireIdentity, requirePermission } from "@/lib/auth";
 import { validateEvidencePhoto } from "@/lib/image-file";
 import { putPrivateCustomerDocument } from "@/lib/r2";
-import { blacklistEntrySchema, customerSchema } from "@/lib/validation";
+import { escapeLikePattern } from "@/lib/validation";
 
-const uuidSchema = z.string().uuid();
+const uuidSchema = z.uuid();
 
-function customerUniqueErrorMessage(error: unknown) {
+function customerUniqueErrorResult(error: unknown): { message: string; fieldErrors?: FieldErrors } {
   const cause =
     error && typeof error === "object" && "cause" in error
-      ? (error.cause as { code?: string; constraint?: string } | undefined)
+      ? (error.cause as
+          | { code?: string; constraint?: string; constraint_name?: string }
+          | undefined)
       : undefined;
   const code =
     cause?.code ??
     (error && typeof error === "object" && "code" in error ? String(error.code) : undefined);
-  const constraint = cause?.constraint ?? "";
+  const constraint = cause?.constraint ?? cause?.constraint_name ?? "";
   if (code === "23505") {
-    if (constraint.includes("mobile")) return "A customer with that mobile number already exists.";
-    if (constraint.includes("driving_licence"))
-      return "A customer with that driving licence number already exists.";
-    if (constraint.includes("civil_id"))
-      return "A customer with that Civil ID number already exists.";
-    if (constraint.includes("passport"))
-      return "A customer with that passport number already exists.";
-    return "A customer with those unique details already exists.";
+    if (constraint.includes("mobile")) {
+      const message = "A customer with that mobile number already exists.";
+      return { message, fieldErrors: { mobile: message } };
+    }
+    if (constraint.includes("driving_licence")) {
+      const message = "A customer with that driving licence number already exists.";
+      return { message, fieldErrors: { drivingLicenceNumber: message } };
+    }
+    if (constraint.includes("civil_id")) {
+      const message = "A customer with that Civil ID number already exists.";
+      return { message, fieldErrors: { civilIdNumber: message } };
+    }
+    if (constraint.includes("passport")) {
+      const message = "A customer with that passport number already exists.";
+      return { message, fieldErrors: { passportNumber: message } };
+    }
+    return { message: "A customer with those unique details already exists." };
   }
-  return "Could not save customer.";
+  return { message: "Could not save customer." };
 }
 
 function revalidateCustomerPaths() {
   for (const locale of ["en", "ar"]) {
     revalidatePath(`/${locale}/customers`);
     revalidatePath(`/${locale}/customers/blacklist`);
+    revalidatePath(`/${locale}/rentals`);
   }
 }
 
-export async function saveCustomerAction(input: unknown, id?: string) {
+export async function saveCustomerAction(input: unknown, id?: string): Promise<MutationResult> {
   const actor = await requirePermission("customers", id ? "update" : "create");
   if (id && !uuidSchema.safeParse(id).success)
     return { ok: false, message: "Invalid customer identifier." };
   const parsed = customerSchema.safeParse(input);
-  if (!parsed.success)
-    return { ok: false, message: parsed.error.issues[0]?.message ?? "Check the customer details." };
+  if (!parsed.success) {
+    const { message, fieldErrors } = zodErrorToResult(parsed.error, "Check the customer details.");
+    return { ok: false, message, fieldErrors };
+  }
   const value = parsed.data;
   const databaseValue = {
     ...value,
@@ -121,7 +142,7 @@ export async function saveCustomerAction(input: unknown, id?: string) {
   } catch (error) {
     return {
       ok: false,
-      message: customerUniqueErrorMessage(error),
+      ...customerUniqueErrorResult(error),
     };
   }
 }
@@ -135,16 +156,21 @@ export async function uploadCustomerDocumentAction(
   const actor = await requireIdentity();
   if (!can(actor, "customers", "update") && !can(actor, "customers", "create"))
     throw new Error("FORBIDDEN");
-  if (!uuidSchema.safeParse(customerId).success)
-    return { ok: false, message: "Invalid customer identifier." };
-  if (!["LICENCE_FRONT", "LICENCE_BACK", "SIGNATURE"].includes(type))
-    return { ok: false, message: "Invalid document type." };
-  if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1)
-    return { ok: false, message: "The document image is invalid." };
+  const parsedMeta = customerDocumentUploadSchema.safeParse({ customerId, type, width, height });
+  if (!parsedMeta.success) {
+    const { message, fieldErrors } = zodErrorToResult(
+      parsedMeta.error,
+      "The document image is invalid.",
+    );
+    return { ok: false, message, fieldErrors };
+  }
+  if (!(file instanceof File) || !file.size) {
+    return { ok: false, message: "Use a PNG, JPEG or WebP image up to 5 MB." };
+  }
   const [customerExists] = await db
     .select({ id: customers.id })
     .from(customers)
-    .where(eq(customers.id, customerId))
+    .where(eq(customers.id, parsedMeta.data.customerId))
     .limit(1);
   if (!customerExists) return { ok: false, message: "Customer not found." };
   try {
@@ -152,24 +178,23 @@ export async function uploadCustomerDocumentAction(
   } catch (error) {
     return {
       ok: false,
-      message:
-        error instanceof Error ? error.message : "Use a JPEG, PNG, or WebP image up to 5 MB.",
+      message: error instanceof Error ? error.message : "Use a PNG, JPEG or WebP image up to 5 MB.",
     };
   }
   const extension = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
-  const key = `customers/${customerId}/${type.toLowerCase()}/${randomUUID()}.${extension}`;
+  const key = `customers/${parsedMeta.data.customerId}/${parsedMeta.data.type.toLowerCase()}/${randomUUID()}.${extension}`;
   try {
     await putPrivateCustomerDocument(key, file);
     await db
       .insert(customerDocuments)
       .values({
-        customerId,
-        type,
+        customerId: parsedMeta.data.customerId,
+        type: parsedMeta.data.type,
         objectKey: key,
         contentType: file.type,
         sizeBytes: file.size,
-        width,
-        height,
+        width: parsedMeta.data.width,
+        height: parsedMeta.data.height,
       })
       .onConflictDoUpdate({
         target: [customerDocuments.customerId, customerDocuments.type],
@@ -177,8 +202,8 @@ export async function uploadCustomerDocumentAction(
           objectKey: key,
           contentType: file.type,
           sizeBytes: file.size,
-          width,
-          height,
+          width: parsedMeta.data.width,
+          height: parsedMeta.data.height,
           updatedAt: new Date(),
         },
       });
@@ -194,147 +219,188 @@ export async function uploadCustomerDocumentAction(
     };
   }
 }
-export async function blacklistCustomerAction(input: {
-  customerId: string;
-  reason: string;
-  description: string;
-  startsAt?: string;
-  endsAt?: string;
-}) {
+export async function blacklistCustomerAction(
+  input: z.input<typeof blacklistCreateSchema>,
+): Promise<MutationResult> {
   const actor = await requirePermission("customers", "update");
-  if (!uuidSchema.safeParse(input.customerId).success)
-    return { ok: false, message: "Select a valid customer." };
-  const parsed = blacklistEntrySchema.safeParse(input);
-  if (!parsed.success)
-    return {
-      ok: false,
-      message: parsed.error.issues[0]?.message ?? "Enter a reason and description.",
-    };
+  const parsed = blacklistCreateSchema.safeParse(input);
+  if (!parsed.success) {
+    const { message, fieldErrors } = zodErrorToResult(
+      parsed.error,
+      "Enter a reason and description.",
+    );
+    return { ok: false, message, fieldErrors };
+  }
   const value = parsed.data;
-  const [active] = await db
-    .select({ id: customerBlacklist.id })
-    .from(customerBlacklist)
-    .where(
-      and(eq(customerBlacklist.customerId, input.customerId), eq(customerBlacklist.isActive, true)),
-    )
-    .limit(1);
-  if (active) return { ok: false, message: "This customer is already on the active blacklist." };
-  const [created] = await db.transaction(async (tx) => {
-    const inserted = await tx
-      .insert(customerBlacklist)
-      .values({
-        customerId: input.customerId,
-        reason: value.reason,
-        description: value.description,
-        startsAt: value.startsAt ?? null,
-        endsAt: value.endsAt ?? null,
-        actorId: actor.id,
-      })
-      .returning({ id: customerBlacklist.id });
-    if (inserted[0])
-      await tx.insert(auditLogs).values({
-        actorId: actor.id,
-        event: "BLACKLIST_CREATED",
-        entityType: "customer_blacklist",
-        entityId: inserted[0].id,
-        metadata: {
-          action: "BLACKLIST_CREATED",
-          customerId: input.customerId,
-          reason: value.reason,
-        },
-      });
-    return inserted;
-  });
-  revalidateCustomerPaths();
-  return {
-    ok: true,
-    message: "Customer added to blacklist.",
-    id: created?.id,
-  };
-}
-export async function updateBlacklistEntryAction(input: {
-  id: string;
-  reason: string;
-  description: string;
-  startsAt?: string;
-  endsAt?: string;
-}) {
-  const actor = await requirePermission("customers", "update");
-  if (!uuidSchema.safeParse(input.id).success)
-    return { ok: false, message: "Invalid blacklist record." };
-  const parsed = blacklistEntrySchema.safeParse(input);
-  if (!parsed.success)
-    return {
-      ok: false,
-      message: parsed.error.issues[0]?.message ?? "Enter valid blacklist details.",
-    };
-  const value = parsed.data;
-  const [existing] = await db
-    .select()
-    .from(customerBlacklist)
-    .where(eq(customerBlacklist.id, input.id))
-    .limit(1);
-  if (!existing) return { ok: false, message: "Blacklist entry not found." };
-  await db.transaction(async (tx) => {
-    await tx
-      .update(customerBlacklist)
-      .set({
-        reason: value.reason,
-        description: value.description,
-        startsAt: value.startsAt ?? null,
-        endsAt: value.endsAt ?? null,
-        updatedAt: new Date(),
-      })
-      .where(eq(customerBlacklist.id, input.id));
-    await tx.insert(auditLogs).values({
-      actorId: actor.id,
-      event: "BLACKLIST_UPDATED",
-      entityType: "customer_blacklist",
-      entityId: input.id,
-      metadata: {
-        action: "BLACKLIST_UPDATED",
-        before: {
-          reason: existing.reason,
-          description: existing.description,
-          startsAt: existing.startsAt,
-          endsAt: existing.endsAt,
-        },
-        after: {
+  try {
+    const created = await db.transaction(async (tx) => {
+      const [customer] = await tx
+        .select({ id: customers.id })
+        .from(customers)
+        .where(eq(customers.id, value.customerId))
+        .for("update");
+      if (!customer) throw new Error("Customer not found.");
+      const [active] = await tx
+        .select({ id: customerBlacklist.id })
+        .from(customerBlacklist)
+        .where(
+          and(
+            eq(customerBlacklist.customerId, value.customerId),
+            eq(customerBlacklist.isActive, true),
+          ),
+        )
+        .limit(1);
+      if (active) throw new Error("This customer is already on the active blacklist.");
+      const inserted = await tx
+        .insert(customerBlacklist)
+        .values({
+          customerId: value.customerId,
           reason: value.reason,
           description: value.description,
           startsAt: value.startsAt ?? null,
           endsAt: value.endsAt ?? null,
-        },
-      },
+          actorId: actor.id,
+        })
+        .returning({ id: customerBlacklist.id });
+      if (inserted[0])
+        await tx.insert(auditLogs).values({
+          actorId: actor.id,
+          event: "BLACKLIST_CREATED",
+          entityType: "customer_blacklist",
+          entityId: inserted[0].id,
+          metadata: {
+            action: "BLACKLIST_CREATED",
+            customerId: value.customerId,
+            reason: value.reason,
+          },
+        });
+      return inserted[0];
     });
-  });
-  revalidateCustomerPaths();
-  return { ok: true, message: "Blacklist entry updated successfully." };
+    revalidateCustomerPaths();
+    return {
+      ok: true,
+      message: "Customer added to blacklist.",
+      id: created?.id,
+    };
+  } catch (error) {
+    const cause =
+      error && typeof error === "object" && "cause" in error
+        ? (error.cause as { code?: string } | undefined)
+        : undefined;
+    if (cause?.code === "23505") {
+      return { ok: false, message: "This customer is already on the active blacklist." };
+    }
+    return {
+      ok: false,
+      message:
+        error instanceof Error && error.name !== "DrizzleQueryError"
+          ? error.message
+          : "Could not add customer to blacklist.",
+    };
+  }
+}
+export async function updateBlacklistEntryAction(
+  input: z.input<typeof blacklistUpdateSchema>,
+): Promise<MutationResult> {
+  const actor = await requirePermission("customers", "update");
+  const parsed = blacklistUpdateSchema.safeParse(input);
+  if (!parsed.success) {
+    const { message, fieldErrors } = zodErrorToResult(
+      parsed.error,
+      "Enter valid blacklist details.",
+    );
+    return { ok: false, message, fieldErrors };
+  }
+  const value = parsed.data;
+  try {
+    await db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select()
+        .from(customerBlacklist)
+        .where(eq(customerBlacklist.id, value.id))
+        .for("update");
+      if (!existing) throw new Error("Blacklist entry not found.");
+      if (!existing.isActive) throw new Error("Removed blacklist entries cannot be edited.");
+      await tx
+        .update(customerBlacklist)
+        .set({
+          reason: value.reason,
+          description: value.description,
+          startsAt: value.startsAt ?? null,
+          endsAt: value.endsAt ?? null,
+          updatedAt: new Date(),
+        })
+        .where(eq(customerBlacklist.id, value.id));
+      await tx.insert(auditLogs).values({
+        actorId: actor.id,
+        event: "BLACKLIST_UPDATED",
+        entityType: "customer_blacklist",
+        entityId: value.id,
+        metadata: {
+          action: "BLACKLIST_UPDATED",
+          before: {
+            reason: existing.reason,
+            description: existing.description,
+            startsAt: existing.startsAt,
+            endsAt: existing.endsAt,
+          },
+          after: {
+            reason: value.reason,
+            description: value.description,
+            startsAt: value.startsAt ?? null,
+            endsAt: value.endsAt ?? null,
+          },
+        },
+      });
+    });
+    revalidateCustomerPaths();
+    return { ok: true, message: "Blacklist entry updated successfully." };
+  } catch (error) {
+    return {
+      ok: false,
+      message:
+        error instanceof Error && error.name !== "DrizzleQueryError"
+          ? error.message
+          : "Could not update blacklist entry.",
+    };
+  }
 }
 export async function unblacklistCustomerAction(id: string) {
   const actor = await requirePermission("customers", "update");
   if (!uuidSchema.safeParse(id).success) return { ok: false, message: "Invalid blacklist record." };
-  const [entry] = await db
-    .select({ id: customerBlacklist.id })
-    .from(customerBlacklist)
-    .where(eq(customerBlacklist.id, id))
-    .limit(1);
-  if (!entry) return { ok: false, message: "Blacklist entry not found." };
-  await db.transaction(async (tx) => {
-    await tx
-      .update(customerBlacklist)
-      .set({ isActive: false, deactivatedAt: new Date(), updatedAt: new Date() })
-      .where(eq(customerBlacklist.id, id));
-    await tx.insert(auditLogs).values({
-      actorId: actor.id,
-      event: "BLACKLIST_REMOVED",
-      entityType: "customer_blacklist",
-      entityId: id,
-      metadata: { action: "BLACKLIST_REMOVED", active: false },
+  try {
+    await db.transaction(async (tx) => {
+      const [entry] = await tx
+        .select({ id: customerBlacklist.id, isActive: customerBlacklist.isActive })
+        .from(customerBlacklist)
+        .where(eq(customerBlacklist.id, id))
+        .for("update");
+      if (!entry) throw new Error("Blacklist entry not found.");
+      if (!entry.isActive)
+        throw new Error("This customer is already removed from the active blacklist.");
+      await tx
+        .update(customerBlacklist)
+        .set({ isActive: false, deactivatedAt: new Date(), updatedAt: new Date() })
+        .where(eq(customerBlacklist.id, id));
+      await tx.insert(auditLogs).values({
+        actorId: actor.id,
+        event: "BLACKLIST_REMOVED",
+        entityType: "customer_blacklist",
+        entityId: id,
+        metadata: { action: "BLACKLIST_REMOVED", active: false },
+      });
     });
-  });
-  revalidateCustomerPaths();
-  return { ok: true, message: "Customer removed from the active blacklist." };
+    revalidateCustomerPaths();
+    return { ok: true, message: "Customer removed from the active blacklist." };
+  } catch (error) {
+    return {
+      ok: false,
+      message:
+        error instanceof Error && error.name !== "DrizzleQueryError"
+          ? error.message
+          : "Could not update blacklist entry.",
+    };
+  }
 }
 export async function getCustomerBlacklistHistoryAction(customerId: string) {
   await requirePermission("customers", "read");
@@ -388,6 +454,8 @@ export async function getCustomerDetailsAction(id: string) {
     : actor.branchIds.length
       ? or(inArray(rentals.branchId, actor.branchIds), inArray(payments.branchId, actor.branchIds))
       : sql`false`;
+  const canReadRentals = can(actor, "rentals", "read");
+  const canReadFinance = can(actor, "finance", "read");
   const [documents, blacklist, activeRentals, ledgerSum] = await Promise.all([
     db
       .select({
@@ -405,32 +473,36 @@ export async function getCustomerDetailsAction(id: string) {
       .from(customerBlacklist)
       .where(eq(customerBlacklist.customerId, id))
       .orderBy(customerBlacklist.createdAt),
-    db
-      .select({
-        id: rentals.id,
-        agreementNumber: rentals.agreementNumber,
-        expectedReturnAt: rentals.expectedReturnAt,
-      })
-      .from(rentals)
-      .where(
-        and(
-          eq(rentals.customerId, id),
-          eq(rentals.status, "ACTIVE"),
-          isSuper
-            ? undefined
-            : actor.branchIds.length
-              ? inArray(rentals.branchId, actor.branchIds)
-              : sql`false`,
-        ),
-      ),
-    db
-      .select({
-        balance: sql<number>`coalesce(sum(${customerLedger.debitBaisa}::bigint - ${customerLedger.creditBaisa}::bigint), 0)::bigint`,
-      })
-      .from(customerLedger)
-      .leftJoin(rentals, eq(rentals.id, customerLedger.rentalId))
-      .leftJoin(payments, eq(payments.id, customerLedger.paymentId))
-      .where(and(eq(customerLedger.customerId, id), ledgerBranchScope)),
+    canReadRentals
+      ? db
+          .select({
+            id: rentals.id,
+            agreementNumber: rentals.agreementNumber,
+            expectedReturnAt: rentals.expectedReturnAt,
+          })
+          .from(rentals)
+          .where(
+            and(
+              eq(rentals.customerId, id),
+              eq(rentals.status, "ACTIVE"),
+              isSuper
+                ? undefined
+                : actor.branchIds.length
+                  ? inArray(rentals.branchId, actor.branchIds)
+                  : sql`false`,
+            ),
+          )
+      : Promise.resolve([]),
+    canReadFinance
+      ? db
+          .select({
+            balance: sql<number>`coalesce(sum(${customerLedger.debitBaisa}::bigint - ${customerLedger.creditBaisa}::bigint), 0)::bigint`,
+          })
+          .from(customerLedger)
+          .leftJoin(rentals, eq(rentals.id, customerLedger.rentalId))
+          .leftJoin(payments, eq(payments.id, customerLedger.paymentId))
+          .where(and(eq(customerLedger.customerId, id), ledgerBranchScope))
+      : Promise.resolve([{ balance: 0 }]),
   ]);
   return {
     ...customer,
@@ -550,8 +622,9 @@ export async function deleteCustomerAction(id: string) {
 }
 export async function searchCustomersAction(q: string) {
   await requirePermission("customers", "read");
-  const term = q.trim();
+  const term = q.trim().slice(0, 120);
   if (!term) return [];
+  const escaped = escapeLikePattern(term);
   return db
     .select({
       id: customers.id,
@@ -563,13 +636,14 @@ export async function searchCustomersAction(q: string) {
     .where(
       and(
         eq(customers.isActive, true),
+        sql`not exists (select 1 from ${customerBlacklist} where ${customerBlacklist.customerId} = ${customers.id} and ${customerBlacklist.isActive} = true)`,
         or(
-          ilike(customers.name, `%${term}%`),
-          ilike(customers.customerNumber, `%${term}%`),
-          ilike(customers.mobile, `%${term}%`),
-          ilike(customers.civilIdNumber, `%${term}%`),
-          ilike(customers.passportNumber, `%${term}%`),
-          ilike(customers.drivingLicenceNumber, `%${term}%`),
+          ilike(customers.name, `%${escaped}%`),
+          ilike(customers.customerNumber, `%${escaped}%`),
+          ilike(customers.mobile, `%${escaped}%`),
+          ilike(customers.civilIdNumber, `%${escaped}%`),
+          ilike(customers.passportNumber, `%${escaped}%`),
+          ilike(customers.drivingLicenceNumber, `%${escaped}%`),
         ),
       ),
     )

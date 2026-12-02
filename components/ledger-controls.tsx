@@ -81,6 +81,7 @@ export function LedgerCustomerPicker({
         <input
           type="search"
           name="q"
+          maxLength={120}
           value={query}
           onChange={(e) => handleQueryChange(e.target.value)}
           placeholder={tLedger("searchPlaceholder")}
@@ -157,8 +158,13 @@ export function LedgerTransactionFilters({
     const next = new URLSearchParams();
     next.set("customerId", customerId);
     if (searchQuery) next.set("q", searchQuery);
-    if (from) next.set("from", from);
-    if (to) next.set("to", to);
+    let nextFrom = from;
+    let nextTo = to;
+    if (nextFrom && nextTo && nextFrom > nextTo) {
+      [nextFrom, nextTo] = [nextTo, nextFrom];
+    }
+    if (nextFrom) next.set("from", nextFrom);
+    if (nextTo) next.set("to", nextTo);
     if (type !== "ALL") next.set("type", type);
     router.push(`${pathname}?${next.toString()}` as never);
   };
@@ -186,7 +192,11 @@ export function LedgerTransactionFilters({
           type="date"
           name="from"
           value={from}
-          onChange={(e) => setFrom(e.target.value)}
+          onChange={(e) => {
+            const nextFrom = e.target.value;
+            setFrom(nextFrom);
+            if (nextFrom && to && nextFrom > to) setTo("");
+          }}
           className="mt-1 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-[var(--surface)] px-3 text-sm text-[var(--ink)]"
         />
       </label>
@@ -196,6 +206,7 @@ export function LedgerTransactionFilters({
         <input
           type="date"
           name="to"
+          min={from || undefined}
           value={to}
           onChange={(e) => setTo(e.target.value)}
           className="mt-1 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-[var(--surface)] px-3 text-sm text-[var(--ink)]"

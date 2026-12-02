@@ -21,6 +21,8 @@ export function CustomerActions({
   id,
   locale = "en",
   canViewLedger = false,
+  canUpdate = true,
+  canDelete = true,
   name,
   number,
   active,
@@ -31,6 +33,8 @@ export function CustomerActions({
   id: string;
   locale?: string;
   canViewLedger?: boolean;
+  canUpdate?: boolean;
+  canDelete?: boolean;
   name: string;
   number: string;
   active: boolean;
@@ -50,6 +54,9 @@ export function CustomerActions({
   const [loading, setLoading] = useState(false);
   const [isActive, setIsActive] = useState(active);
   const [activeBlacklistId, setActiveBlacklistId] = useState(blacklistId);
+  useEffect(() => {
+    setIsActive(active);
+  }, [active]);
   useEffect(() => {
     setActiveBlacklistId(blacklistId);
   }, [blacklistId]);
@@ -133,61 +140,76 @@ export function CustomerActions({
             {tNav("ledger")}
           </Link>
         )}
-        <button type="button" onClick={edit} className="min-h-10 px-2 text-sm text-[var(--accent)]">
-          {tCommon("edit")}
-        </button>
-        <ConfirmDialog
-          trigger={
-            <button
-              type="button"
-              disabled={loading}
-              className="min-h-10 rounded-lg border border-[var(--edge)] px-2 text-sm"
-            >
-              {loading
-                ? isActive
-                  ? tCommon("deactivating")
-                  : tCommon("activating")
-                : isActive
-                  ? tCommon("deactivate")
-                  : tCommon("activate")}
-            </button>
-          }
-          title={isActive ? tCust("deactivateTitle", { name }) : tCust("activateTitle", { name })}
-          description={`${tCust("customerId")}: ${number}`}
-          confirmLabel={isActive ? tCommon("deactivate") : tCommon("activate")}
-          processingLabel={isActive ? tCommon("deactivating") : tCommon("activating")}
-          onConfirm={status}
-        />
-        <ConfirmDialog
-          trigger={
-            <button type="button" disabled={loading} className="min-h-10 px-2 text-sm text-red-300">
-              {tCommon("delete")}
-            </button>
-          }
-          title={tCust("deleteTitle", { name })}
-          description={tCust("deleteDesc", { number })}
-          confirmLabel={tCommon("delete")}
-          processingLabel={tCommon("deleting")}
-          onConfirm={remove}
-        />
-        {activeBlacklistId ? (
-          <UnblacklistButton
-            id={activeBlacklistId}
-            name={name}
-            customerNumber={number}
-            reason={blacklistReason}
-            onSuccess={() => setActiveBlacklistId(null)}
-          />
-        ) : (
-          <BlacklistDialog
-            customerId={id}
-            customerName={name}
-            customerNumber={number}
-            mobile={mobile}
-            trigger={tCust("addToBlacklist")}
-            onSuccess={setActiveBlacklistId}
+        {canUpdate && (
+          <button
+            type="button"
+            onClick={edit}
+            className="min-h-10 px-2 text-sm text-[var(--accent)]"
+          >
+            {tCommon("edit")}
+          </button>
+        )}
+        {canUpdate && (
+          <ConfirmDialog
+            trigger={
+              <button
+                type="button"
+                disabled={loading}
+                className="min-h-10 rounded-lg border border-[var(--edge)] px-2 text-sm"
+              >
+                {loading
+                  ? isActive
+                    ? tCommon("deactivating")
+                    : tCommon("activating")
+                  : isActive
+                    ? tCommon("deactivate")
+                    : tCommon("activate")}
+              </button>
+            }
+            title={isActive ? tCust("deactivateTitle", { name }) : tCust("activateTitle", { name })}
+            description={`${tCust("customerId")}: ${number}`}
+            confirmLabel={isActive ? tCommon("deactivate") : tCommon("activate")}
+            processingLabel={isActive ? tCommon("deactivating") : tCommon("activating")}
+            onConfirm={status}
           />
         )}
+        {canDelete && (
+          <ConfirmDialog
+            trigger={
+              <button
+                type="button"
+                disabled={loading}
+                className="min-h-10 px-2 text-sm text-red-300"
+              >
+                {tCommon("delete")}
+              </button>
+            }
+            title={tCust("deleteTitle", { name })}
+            description={tCust("deleteDesc", { number })}
+            confirmLabel={tCommon("delete")}
+            processingLabel={tCommon("deleting")}
+            onConfirm={remove}
+          />
+        )}
+        {canUpdate &&
+          (activeBlacklistId ? (
+            <UnblacklistButton
+              id={activeBlacklistId}
+              name={name}
+              customerNumber={number}
+              reason={blacklistReason}
+              onSuccess={() => setActiveBlacklistId(null)}
+            />
+          ) : (
+            <BlacklistDialog
+              customerId={id}
+              customerName={name}
+              customerNumber={number}
+              mobile={mobile}
+              trigger={tCust("addToBlacklist")}
+              onSuccess={setActiveBlacklistId}
+            />
+          ))}
       </div>
       {open && (
         <div
@@ -238,7 +260,7 @@ export function CustomerActions({
                   [tCust("drivingLicence"), details.drivingLicenceNumber],
                   [tCust("sponsor"), details.sponsorDetails ?? "—"],
                   [tCust("account"), details.isActive ? tStatus("ACTIVE") : tStatus("INACTIVE")],
-                  [tCust("balance"), formatOMR(details.balance)],
+                  ...(canViewLedger ? [[tCust("balance"), formatOMR(details.balance)]] : []),
                   [tCust("activeRentals"), String(details.activeRentals.length)],
                   [
                     tCust("blacklist"),

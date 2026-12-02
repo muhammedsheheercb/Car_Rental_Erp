@@ -1,9 +1,11 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { and, count, eq, inArray, or } from "drizzle-orm";
+import { z } from "zod";
 import { db } from "@/db/client";
 import {
   auditLogs,
+  branches,
   financeFines,
   rentals,
   rentalVehicleSwaps,
@@ -20,11 +22,12 @@ import {
   vehicles,
   vehicleTransfers,
 } from "@/db/schema";
+import { brandSchema, vehicleImageUploadSchema, vehicleSchema } from "@/features/fleet/schemas";
 import { operationalBlocking } from "@/features/rentals/availability";
 import { can, type Identity } from "@/lib/auth";
 import { validateEvidencePhoto } from "@/lib/image-file";
 import { putPrivateCustomerDocument } from "@/lib/r2";
-import { brandSchema, normalizeMasterName, vehicleSchema } from "@/lib/validation";
+import { normalizeMasterName } from "@/lib/validation";
 
 export async function createBrand(input: unknown, actor: Identity) {
   if (!can(actor, "fleet", "create")) throw new Error("FORBIDDEN");
@@ -52,6 +55,13 @@ export async function createBrand(input: unknown, actor: Identity) {
 }
 export async function deleteBrand(id: string, actor: Identity, deactivate = false) {
   if (!can(actor, "fleet", "delete")) throw new Error("FORBIDDEN");
+  if (!z.uuid().safeParse(id).success) throw new Error("Invalid brand.");
+  const [existingBrand] = await db
+    .select({ id: vehicleBrands.id })
+    .from(vehicleBrands)
+    .where(eq(vehicleBrands.id, id))
+    .limit(1);
+  if (!existingBrand) throw new Error("Brand not found.");
   const models = await db
     .select({ id: vehicleModels.id })
     .from(vehicleModels)
@@ -90,16 +100,19 @@ export async function deleteBrand(id: string, actor: Identity, deactivate = fals
 }
 export async function updateBrand(id: string, input: unknown, actor: Identity) {
   if (!can(actor, "fleet", "update")) throw new Error("FORBIDDEN");
+  if (!z.uuid().safeParse(id).success) throw new Error("Invalid brand.");
   const value = brandSchema.parse(input);
   return db.transaction(async (tx) => {
-    await tx
+    const [updated] = await tx
       .update(vehicleBrands)
       .set({
         name: value.name.trim(),
         normalizedName: normalizeMasterName(value.name),
         updatedAt: new Date(),
       })
-      .where(eq(vehicleBrands.id, id));
+      .where(eq(vehicleBrands.id, id))
+      .returning({ id: vehicleBrands.id });
+    if (!updated) throw new Error("Brand not found.");
     const current = await tx.select().from(vehicleModels).where(eq(vehicleModels.brandId, id));
     for (const name of value.models) {
       const normalizedName = normalizeMasterName(name);
@@ -117,10 +130,24 @@ export async function updateBrand(id: string, input: unknown, actor: Identity) {
 export async function createVehicle(input: unknown, actor: Identity) {
   const value = vehicleSchema.parse(input);
   if (!can(actor, "fleet", "create", value.branchId)) throw new Error("FORBIDDEN");
+  const [activeBranch] = await db
+    .select({ id: branches.id })
+    .from(branches)
+    .where(and(eq(branches.id, value.branchId), eq(branches.isActive, true)))
+    .limit(1);
+  if (!activeBranch) throw new Error("Selected branch is invalid or inactive.");
   const [model] = await db
-    .select()
+    .select({ id: vehicleModels.id })
     .from(vehicleModels)
-    .where(and(eq(vehicleModels.id, value.modelId), eq(vehicleModels.brandId, value.brandId)))
+    .innerJoin(vehicleBrands, eq(vehicleModels.brandId, vehicleBrands.id))
+    .where(
+      and(
+        eq(vehicleModels.id, value.modelId),
+        eq(vehicleModels.brandId, value.brandId),
+        eq(vehicleModels.isActive, true),
+        eq(vehicleBrands.isActive, true),
+      ),
+    )
     .limit(1);
   if (!model) throw new Error("Selected model does not belong to the brand.");
   for (const price of [value.daily, value.weekly, value.monthly])
@@ -221,6 +248,7 @@ export async function createVehicle(input: unknown, actor: Identity) {
 
 /** Update all vehicle-owned records together so a form submission cannot leave a partial vehicle. */
 export async function updateVehicle(id: string, input: unknown, actor: Identity) {
+  if (!z.uuid().safeParse(id).success) throw new Error("Invalid vehicle.");
   const value = vehicleSchema.parse(input);
   const [existing] = await db.select().from(vehicles).where(eq(vehicles.id, id)).limit(1);
   if (!existing) throw new Error("Vehicle not found.");
@@ -229,10 +257,27 @@ export async function updateVehicle(id: string, input: unknown, actor: Identity)
     !can(actor, "fleet", "update", value.branchId)
   )
     throw new Error("FORBIDDEN");
+  const [activeBranch] = await db
+    .select({ id: branches.id })
+    .from(branches)
+    .where(and(eq(branches.id, value.branchId), eq(branches.isActive, true)))
+    .limit(1);
+  if (!activeBranch) throw new Error("Selected branch is invalid or inactive.");
+  const brandOrModelChanged =
+    value.brandId !== existing.brandId || value.modelId !== existing.modelId;
   const [model] = await db
-    .select()
+    .select({ id: vehicleModels.id })
     .from(vehicleModels)
-    .where(and(eq(vehicleModels.id, value.modelId), eq(vehicleModels.brandId, value.brandId)))
+    .innerJoin(vehicleBrands, eq(vehicleModels.brandId, vehicleBrands.id))
+    .where(
+      and(
+        eq(vehicleModels.id, value.modelId),
+        eq(vehicleModels.brandId, value.brandId),
+        ...(brandOrModelChanged
+          ? [eq(vehicleModels.isActive, true), eq(vehicleBrands.isActive, true)]
+          : []),
+      ),
+    )
     .limit(1);
   if (!model) throw new Error("Selected model does not belong to the brand.");
   const prices = [value.daily, value.weekly, value.monthly];
@@ -488,9 +533,13 @@ export async function saveVehicleImage(
   height: number,
   actor: Identity,
 ) {
+  const parsedMeta = vehicleImageUploadSchema.safeParse({ vehicleId, width, height });
+  if (!parsedMeta.success) {
+    throw new Error(
+      parsedMeta.error.issues[0]?.message ?? "The vehicle image dimensions are invalid.",
+    );
+  }
   await validateEvidencePhoto(file);
-  if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1)
-    throw new Error("The vehicle image dimensions are invalid.");
   const extension = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
   return db.transaction(async (tx) => {
     const [vehicle] = await tx

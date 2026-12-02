@@ -16,6 +16,7 @@ import {
   vehicleServiceSettings,
   vehicles,
 } from "@/db/schema";
+import { brandSchema, vehicleImageUploadSchema, vehicleSchema } from "@/features/fleet/schemas";
 import {
   createBrand,
   createVehicle,
@@ -26,33 +27,62 @@ import {
   updateBrand,
   updateVehicle,
 } from "@/features/fleet/service";
-import { requireIdentity, requirePermission } from "@/lib/auth";
-import { brandSchema, vehicleSchema } from "@/lib/validation";
+import { type FieldErrors, type MutationResult, zodErrorToResult } from "@/lib/action-state";
+import { can, requireIdentity, requirePermission } from "@/lib/auth";
 
-const uuidSchema = z.string().uuid();
+const uuidSchema = z.uuid();
 
-function fleetErrorMessage(error: unknown, fallback: string) {
+function fleetErrorResult(
+  error: unknown,
+  fallback: string,
+): { message: string; fieldErrors?: FieldErrors } {
   const cause =
     error && typeof error === "object" && "cause" in error
-      ? (error.cause as { code?: string; constraint?: string } | undefined)
+      ? (error.cause as
+          | { code?: string; constraint?: string; constraint_name?: string }
+          | undefined)
       : undefined;
   const code =
     cause?.code ??
     (error && typeof error === "object" && "code" in error ? String(error.code) : undefined);
-  const constraint = cause?.constraint ?? "";
+  const constraint = cause?.constraint ?? cause?.constraint_name ?? "";
   if (code === "23505") {
-    if (constraint.includes("registration"))
-      return "A vehicle with this registration number already exists.";
-    if (constraint.includes("chassis")) return "A vehicle with this chassis number already exists.";
-    if (constraint.includes("number")) return "A vehicle with this vehicle number already exists.";
-    return "A vehicle with these unique identifiers already exists.";
+    if (constraint.includes("registration")) {
+      const message = "A vehicle with this registration number already exists.";
+      return { message, fieldErrors: { registrationNumber: message } };
+    }
+    if (constraint.includes("chassis")) {
+      const message = "A vehicle with this chassis number already exists.";
+      return { message, fieldErrors: { chassisNumber: message } };
+    }
+    if (constraint.includes("engine")) {
+      const message = "A vehicle with this engine number already exists.";
+      return { message, fieldErrors: { engineNumber: message } };
+    }
+    if (constraint.includes("number")) {
+      const message = "A vehicle with this vehicle number already exists.";
+      return { message, fieldErrors: { vehicleNumber: message } };
+    }
+    return { message: "A vehicle with these unique identifiers already exists." };
   }
-  if (code === "23503") return "Referenced record is in use or does not exist.";
+  if (code === "23503") return { message: "Referenced record is in use or does not exist." };
   if (error instanceof Error) {
-    if (error.message === "FORBIDDEN") return "You do not have permission to change this vehicle.";
-    if (error.name !== "DrizzleQueryError") return error.message;
+    if (error.message === "FORBIDDEN")
+      return { message: "You do not have permission to change this vehicle." };
+    if (error.name !== "DrizzleQueryError") {
+      if (error.message === "Selected branch is invalid or inactive.") {
+        return { message: error.message, fieldErrors: { branchId: error.message } };
+      }
+      if (error.message === "Selected model does not belong to the brand.") {
+        return { message: error.message, fieldErrors: { modelId: error.message } };
+      }
+      if (error.message === "A price override reason is required.") {
+        return { message: error.message, fieldErrors: { overrideReason: error.message } };
+      }
+      return { message: error.message };
+    }
   }
-  return fallback;
+  return { message: fallback };
 }
 
 function revalidateFleetPaths() {
@@ -63,45 +93,48 @@ function revalidateFleetPaths() {
   }
 }
 
-export async function createBrandAction(formData: FormData) {
+export async function createBrandAction(formData: FormData): Promise<MutationResult> {
   const actor = await requirePermission("fleet", "create");
   const models = formData
     .getAll("models")
-    .flatMap((value) => String(value).split("\n"))
+    .flatMap((value) => (typeof value === "string" ? value.split("\n") : []))
     .map((value) => value.trim())
     .filter(Boolean);
-  const input = { name: String(formData.get("name") ?? "").trim(), models };
-  if (!brandSchema.safeParse(input).success)
-    return { ok: false, message: "Enter a brand name and at least one model." };
+  const rawName = formData.get("name");
+  const input = { name: typeof rawName === "string" ? rawName.trim() : "", models };
+  const parsed = brandSchema.safeParse(input);
+  if (!parsed.success) {
+    const { message, fieldErrors } = zodErrorToResult(
+      parsed.error,
+      "Enter a brand name and at least one model.",
+    );
+    return { ok: false, message, fieldErrors };
+  }
   try {
-    await createBrand(input, actor);
+    await createBrand(parsed.data, actor);
     for (const locale of ["en", "ar"]) revalidatePath(`/${locale}/fleet/master`);
     return { ok: true, message: "Vehicle brand created successfully." };
-  } catch {
-    return { ok: false, message: "This brand or model already exists." };
+  } catch (error) {
+    const cause =
+      error && typeof error === "object" && "cause" in error
+        ? (error.cause as { code?: string } | undefined)
+        : undefined;
+    if (cause?.code === "23505") {
+      const message = "This brand or model already exists.";
+      return { ok: false, message, fieldErrors: { name: message } };
+    }
+    return {
+      ok: false,
+      ...fleetErrorResult(error, "We could not create this brand."),
+    };
   }
 }
-export async function createVehicleAction(input: unknown) {
+export async function createVehicleAction(input: unknown): Promise<MutationResult> {
   const actor = await requirePermission("fleet", "create");
   const parsed = vehicleSchema.safeParse(input);
   if (!parsed.success) {
-    const issue = parsed.error.issues[0];
-    const field = issue?.path[0];
-    const labels: Record<string, string> = {
-      cylinderCount: "Cylinder count",
-      year: "Year",
-      seatCount: "Seat count",
-      currentOdometerKm: "Current odometer",
-      lastEngineServiceKm: "Last engine service",
-      lastGearOilChangeKm: "Last gear-oil change",
-      engineServiceIntervalKm: "Engine service interval",
-      gearOilIntervalKm: "Gear-oil interval",
-    };
-    const label = typeof field === "string" ? (labels[field] ?? field) : "This value";
-    const message = ["invalid_type", "too_big", "too_small"].includes(issue?.code ?? "")
-      ? `${label} must be a whole number within the allowed range.`
-      : (issue?.message ?? "Check the vehicle details.");
-    return { ok: false, message };
+    const { message, fieldErrors } = zodErrorToResult(parsed.error, "Check the vehicle details.");
+    return { ok: false, message, fieldErrors };
   }
   try {
     const vehicle = await createVehicle(parsed.data, actor);
@@ -110,20 +143,35 @@ export async function createVehicleAction(input: unknown) {
   } catch (error) {
     return {
       ok: false,
-      message: fleetErrorMessage(error, "We could not create this vehicle."),
+      ...fleetErrorResult(error, "We could not create this vehicle."),
     };
   }
 }
 export async function uploadVehicleImageAction(vehicleId: string, formData: FormData) {
   const actor = await requireIdentity();
-  if (!uuidSchema.safeParse(vehicleId).success) return { ok: false, message: "Invalid vehicle." };
+  const parsedMeta = vehicleImageUploadSchema.safeParse({
+    vehicleId,
+    width: formData.get("width"),
+    height: formData.get("height"),
+  });
+  if (!parsedMeta.success) {
+    const { message, fieldErrors } = zodErrorToResult(
+      parsedMeta.error,
+      "The vehicle image dimensions are invalid.",
+    );
+    return { ok: false, message, fieldErrors };
+  }
   const file = formData.get("file");
-  const width = Number(formData.get("width"));
-  const height = Number(formData.get("height"));
   if (!(file instanceof File) || !file.size)
     return { ok: false, message: "Select a vehicle image to upload." };
   try {
-    const saved = await saveVehicleImage(vehicleId, file, width, height, actor);
+    const saved = await saveVehicleImage(
+      parsedMeta.data.vehicleId,
+      file,
+      parsedMeta.data.width,
+      parsedMeta.data.height,
+      actor,
+    );
     revalidateFleetPaths();
     return { ok: true, id: saved.id, message: "Vehicle image uploaded successfully." };
   } catch (error) {
@@ -138,23 +186,25 @@ export async function uploadVehicleImageAction(vehicleId: string, formData: Form
     };
   }
 }
-export async function updateVehicleAction(id: string, input: unknown) {
+export async function updateVehicleAction(id: string, input: unknown): Promise<MutationResult> {
   const actor = await requirePermission("fleet", "update");
   if (!uuidSchema.safeParse(id).success) return { ok: false, message: "Invalid vehicle." };
   const parsed = vehicleSchema.safeParse(input);
-  if (!parsed.success)
-    return { ok: false, message: parsed.error.issues[0]?.message ?? "Check the vehicle details." };
+  if (!parsed.success) {
+    const { message, fieldErrors } = zodErrorToResult(parsed.error, "Check the vehicle details.");
+    return { ok: false, message, fieldErrors };
+  }
   try {
     await updateVehicle(id, parsed.data, actor);
     revalidateFleetPaths();
     return { ok: true, message: "Vehicle updated successfully." };
   } catch (error) {
+    if (error instanceof Error && error.message === "FORBIDDEN") {
+      return { ok: false, message: "You do not have permission to update this vehicle." };
+    }
     return {
       ok: false,
-      message:
-        error instanceof Error && error.message === "FORBIDDEN"
-          ? "You do not have permission to update this vehicle."
-          : fleetErrorMessage(error, "We could not update this vehicle."),
+      ...fleetErrorResult(error, "We could not update this vehicle."),
     };
   }
 }
@@ -174,7 +224,7 @@ export async function deleteVehicleAction(id: string, deactivate = false) {
   } catch (error) {
     return {
       ok: false,
-      message: fleetErrorMessage(error, "We could not delete this vehicle."),
+      message: fleetErrorResult(error, "We could not delete this vehicle.").message,
     };
   }
 }
@@ -191,7 +241,7 @@ export async function setVehicleActiveAction(id: string, active: boolean) {
   } catch (error) {
     return {
       ok: false,
-      message: fleetErrorMessage(error, "We could not change this vehicle status."),
+      message: fleetErrorResult(error, "We could not change this vehicle status.").message,
     };
   }
 }
@@ -210,22 +260,35 @@ export async function deleteBrandAction(id: string, deactivate = false) {
   } catch (error) {
     return {
       ok: false,
-      message: fleetErrorMessage(error, "We could not delete this brand."),
+      message: fleetErrorResult(error, "We could not delete this brand.").message,
     };
   }
 }
-export async function updateBrandAction(id: string, input: unknown) {
+export async function updateBrandAction(id: string, input: unknown): Promise<MutationResult> {
   const actor = await requirePermission("fleet", "update");
   if (!uuidSchema.safeParse(id).success) return { ok: false, message: "Invalid brand." };
   const parsed = brandSchema.safeParse(input);
-  if (!parsed.success)
-    return { ok: false, message: parsed.error.issues[0]?.message ?? "Enter valid brand details." };
+  if (!parsed.success) {
+    const { message, fieldErrors } = zodErrorToResult(parsed.error, "Enter valid brand details.");
+    return { ok: false, message, fieldErrors };
+  }
   try {
     await updateBrand(id, parsed.data, actor);
     for (const locale of ["en", "ar"]) revalidatePath(`/${locale}/fleet/master`);
     return { ok: true, message: "Vehicle brand updated successfully." };
-  } catch {
-    return { ok: false, message: "A matching brand or model already exists." };
+  } catch (error) {
+    const cause =
+      error && typeof error === "object" && "cause" in error
+        ? (error.cause as { code?: string } | undefined)
+        : undefined;
+    if (cause?.code === "23505") {
+      const message = "A matching brand or model already exists.";
+      return { ok: false, message, fieldErrors: { name: message } };
+    }
+    return {
+      ok: false,
+      ...fleetErrorResult(error, "We could not update this brand."),
+    };
   }
 }
 export async function getVehicleDetailsAction(id: string) {
@@ -277,7 +340,11 @@ export async function getVehicleDetailsAction(id: string) {
     .where(
       and(
         eq(vehicles.id, id),
-        actor.role === "SUPER_ADMIN" ? undefined : inArray(vehicles.branchId, actor.branchIds),
+        actor.role === "SUPER_ADMIN"
+          ? undefined
+          : actor.branchIds.length
+            ? inArray(vehicles.branchId, actor.branchIds)
+            : sql`false`,
       ),
     )
     .limit(1);
@@ -300,38 +367,41 @@ export async function getVehicleDetailsAction(id: string) {
             .select({ id: branches.id, name: branches.name, code: branches.code })
             .from(branches)
             .where(eq(branches.isActive, true))
-        : db
-            .select({ id: branches.id, name: branches.name, code: branches.code })
-            .from(branches)
-            .where(and(inArray(branches.id, actor.branchIds), eq(branches.isActive, true))),
+        : actor.branchIds.length
+          ? db
+              .select({ id: branches.id, name: branches.name, code: branches.code })
+              .from(branches)
+              .where(and(inArray(branches.id, actor.branchIds), eq(branches.isActive, true)))
+          : Promise.resolve([]),
       db
         .select({
           id: vehicleImages.id,
-          objectKey: vehicleImages.objectKey,
           contentType: vehicleImages.contentType,
           sizeBytes: vehicleImages.sizeBytes,
         })
         .from(vehicleImages)
         .where(and(eq(vehicleImages.vehicleId, id), eq(vehicleImages.isPrimary, true)))
         .limit(1),
-      db
-        .select({
-          id: rentals.id,
-          agreementNumber: rentals.agreementNumber,
-          status: rentals.status,
-          startsAt: rentals.startsAt,
-          expectedReturnAt: rentals.expectedReturnAt,
-          customerName: customers.name,
-          customerMobile: customers.mobile,
-        })
-        .from(rentals)
-        .innerJoin(customers, eq(customers.id, rentals.customerId))
-        .where(and(eq(rentals.vehicleId, id), inArray(rentals.status, ["ACTIVE", "RESERVED"])))
-        .orderBy(
-          sql`case when ${rentals.status} = 'ACTIVE' then 0 else 1 end`,
-          asc(rentals.startsAt),
-        )
-        .limit(1),
+      can(actor, "rentals", "read", vehicle.branchId)
+        ? db
+            .select({
+              id: rentals.id,
+              agreementNumber: rentals.agreementNumber,
+              status: rentals.status,
+              startsAt: rentals.startsAt,
+              expectedReturnAt: rentals.expectedReturnAt,
+              customerName: customers.name,
+              customerMobile: customers.mobile,
+            })
+            .from(rentals)
+            .innerJoin(customers, eq(customers.id, rentals.customerId))
+            .where(and(eq(rentals.vehicleId, id), inArray(rentals.status, ["ACTIVE", "RESERVED"])))
+            .orderBy(
+              sql`case when ${rentals.status} = 'ACTIVE' then 0 else 1 end`,
+              asc(rentals.startsAt),
+            )
+            .limit(1)
+        : Promise.resolve([]),
     ]);
   const currentBooking = activeBookings[0]
     ? {

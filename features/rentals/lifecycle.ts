@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, gt, inArray, lt, ne, or } from "drizzle-orm";
+import { and, eq, getTableColumns, gt, inArray, lt, ne, or } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db/client";
 import {
@@ -23,19 +23,17 @@ import { assertCustomerCanBeBooked } from "@/features/customers/eligibility";
 import { can, type Identity } from "@/lib/auth";
 import { validateEvidencePhoto } from "@/lib/image-file";
 import { putPrivateCustomerDocument } from "@/lib/r2";
+import { operationalBlocking } from "./availability";
+import { calculateExcessKm, calculateExpectedReturn } from "./booking-calculations";
+import { calculateRentalCharge } from "./calculations";
+import { calculateLateCharges, cancellationPolicy } from "./late-charges";
 import {
   bookingUpdateSchema,
   cancellationSchema,
   damageSchema,
   extensionSchema,
-} from "@/lib/validation";
-import {
-  calculateExcessKm,
-  calculateExpectedReturn,
-  parseOmanDateTime,
-} from "./booking-calculations";
-import { calculateRentalCharge } from "./calculations";
-import { calculateLateCharges, cancellationPolicy } from "./late-charges";
+  returnSchema,
+} from "./schemas";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 async function lockRental(tx: Tx, id: string, actor: Identity) {
@@ -43,7 +41,7 @@ async function lockRental(tx: Tx, id: string, actor: Identity) {
   if (!candidate || !can(actor, "rentals", "update", candidate.branchId))
     throw new Error("Rental not found or access denied.");
   const [vehicle] = await tx
-    .select()
+    .select({ ...getTableColumns(vehicles), blocked: operationalBlocking })
     .from(vehicles)
     .where(eq(vehicles.id, candidate.vehicleId))
     .for("update");
@@ -90,6 +88,8 @@ export async function extendContract(raw: unknown, actor: Identity) {
     if (!can(actor, "rentals", "approve", rental.branchId))
       throw new Error("Extension approval permission is required.");
     await assertCustomerCanBeBooked(rental.customerId, tx);
+    if (rental.rentDuration + input.duration > 1095)
+      throw new Error("Total rental duration cannot exceed 1,095 periods.");
     const deadline = calculateExpectedReturn(
       rental.expectedReturnAt,
       rental.pricingPeriod,
@@ -259,18 +259,16 @@ export async function returnContract(
   raw: { rentalId: string; returnedAt: string; endingKm: string },
   actor: Identity,
 ) {
-  if (!z.string().uuid().safeParse(raw.rentalId).success) throw new Error("Invalid booking ID.");
-  const returnedAt = parseOmanDateTime(raw.returnedAt);
-  const endingKm = Number(raw.endingKm);
-  if (!Number.isInteger(endingKm) || endingKm < 0 || endingKm > 2_147_483_647)
-    throw new Error("Ending KM is invalid.");
+  const { rentalId, returnedAt, endingKm } = returnSchema.parse(raw);
   return db.transaction(async (tx) => {
-    const { rental, vehicle } = await lockRental(tx, raw.rentalId, actor);
+    const { rental, vehicle } = await lockRental(tx, rentalId, actor);
     if (rental.status !== "ACTIVE") throw new Error("Only active rentals can be returned.");
     if (returnedAt < (rental.segmentStartedAt ?? rental.startsAt) || returnedAt > new Date())
       throw new Error("Return time must be between pickup and now in Oman time.");
     if (endingKm < vehicle.currentOdometerKm)
       throw new Error("Ending KM cannot be below the latest recorded vehicle KM.");
+    if (endingKm < (rental.pickupOdometerKm ?? 0))
+      throw new Error("Ending KM cannot be below starting KM.");
     const late = calculateLateCharges({
       expectedReturnAt: rental.expectedReturnAt,
       assessedAt: returnedAt,
@@ -358,9 +356,6 @@ export async function updateBooking(raw: unknown, actor: Identity) {
     const { rental, vehicle } = await lockRental(tx, input.rentalId, actor);
     if (!["RESERVED", "ACTIVE"].includes(rental.status))
       throw new Error("Only reserved or active bookings can be edited.");
-    for (const branchId of [input.pickupBranchId, input.returnBranchId])
-      if (!can(actor, "rentals", "update", branchId))
-        throw new Error("You do not have permission for the selected branch.");
 
     if (rental.status === "ACTIVE") {
       if (!can(actor, "rentals", "update", input.returnBranchId))
@@ -403,11 +398,22 @@ export async function updateBooking(raw: unknown, actor: Identity) {
       return;
     }
 
-    if (!vehicle.isActive || vehicle.status !== "AVAILABLE")
+    for (const branchId of [input.pickupBranchId, input.returnBranchId])
+      if (!can(actor, "rentals", "update", branchId))
+        throw new Error("You do not have permission for the selected branch.");
+
+    if (!vehicle.isActive || vehicle.status !== "AVAILABLE" || vehicle.blocked)
       throw new Error("Vehicle is unavailable for booking.");
     await assertCustomerCanBeBooked(rental.customerId, tx);
 
     const startsAt = input.startsAt ?? rental.startsAt;
+    if (
+      input.startsAt &&
+      input.startsAt.getTime() !== rental.startsAt.getTime() &&
+      input.startsAt.getTime() < Date.now() - 15 * 60 * 1000
+    ) {
+      throw new Error("Pickup date and time cannot be in the past.");
+    }
     const pricingPeriod = input.pricingPeriod ?? rental.pricingPeriod;
     const rentDuration = input.rentDuration ?? rental.rentDuration;
     const pickupOdometerKm =
@@ -487,7 +493,10 @@ export async function updateBooking(raw: unknown, actor: Identity) {
       excessKmChargeBaisa,
       lateFeeBaisa,
     });
-    const delta = calculation.totalBaisa - rental.totalBaisa;
+    const nextSubtotalBaisa = boundedMoney(calculation.subtotalBaisa);
+    const nextTaxBaisa = boundedMoney(calculation.taxBaisa);
+    const nextTotalBaisa = boundedMoney(calculation.totalBaisa);
+    const delta = nextTotalBaisa - rental.totalBaisa;
     if (delta !== 0) {
       await tx.insert(rentalCharges).values({
         rentalId: rental.id,
@@ -527,9 +536,9 @@ export async function updateBooking(raw: unknown, actor: Identity) {
         overdueFineBaisa,
         freeKm: input.freeKm,
         openKm: input.openKm,
-        subtotalBaisa: boundedMoney(calculation.subtotalBaisa),
-        taxBaisa: boundedMoney(calculation.taxBaisa),
-        totalBaisa: boundedMoney(calculation.totalBaisa),
+        subtotalBaisa: nextSubtotalBaisa,
+        taxBaisa: nextTaxBaisa,
+        totalBaisa: nextTotalBaisa,
         notes: input.notes ?? null,
         updatedAt: new Date(),
       })
@@ -553,7 +562,7 @@ export async function updateBooking(raw: unknown, actor: Identity) {
 }
 
 export async function deleteBooking(rentalId: string, actor: Identity) {
-  if (!z.string().uuid().safeParse(rentalId).success) throw new Error("Invalid booking ID.");
+  if (!z.uuid().safeParse(rentalId).success) throw new Error("Invalid booking ID.");
   return db.transaction(async (tx) => {
     const [candidate] = await tx.select().from(rentals).where(eq(rentals.id, rentalId)).limit(1);
     if (!candidate) throw new Error("Booking not found.");

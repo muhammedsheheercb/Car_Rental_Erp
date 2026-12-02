@@ -8,6 +8,7 @@ import { db } from "@/db/client";
 import { customerBlacklist, customers, users } from "@/db/schema";
 import { formatOmanDateTime } from "@/features/rentals/booking-calculations";
 import { can, requirePagePermission } from "@/lib/auth";
+import { escapeLikePattern } from "@/lib/validation";
 
 const PAGE_SIZE = 15;
 
@@ -27,19 +28,20 @@ export default async function BlacklistPage({
     getTranslations("common"),
     getTranslations("status"),
   ]);
-  const q = query.q?.trim() ?? "";
+  const q = (query.q ?? "").trim().slice(0, 120);
+  const escapedQ = q ? `%${escapeLikePattern(q)}%` : "";
   const status = ["all", "active", "removed"].includes(query.status ?? "")
     ? (query.status as "all" | "active" | "removed")
     : "all";
-  const page = Math.max(1, Number.parseInt(query.page ?? "1", 10) || 1);
+  const page = Math.min(100000, Math.max(1, Number.parseInt(query.page ?? "1", 10) || 1));
 
-  const searchWhere = q
+  const searchWhere = escapedQ
     ? or(
-        ilike(customers.name, `%${q}%`),
-        ilike(customers.customerNumber, `%${q}%`),
-        ilike(customers.mobile, `%${q}%`),
-        ilike(customerBlacklist.reason, `%${q}%`),
-        ilike(customerBlacklist.description, `%${q}%`),
+        ilike(customers.name, escapedQ),
+        ilike(customers.customerNumber, escapedQ),
+        ilike(customers.mobile, escapedQ),
+        ilike(customerBlacklist.reason, escapedQ),
+        ilike(customerBlacklist.description, escapedQ),
       )
     : undefined;
 

@@ -2,8 +2,13 @@
 import { useTranslations } from "next-intl";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { settingsAction } from "@/app/[locale]/(protected)/settings/actions";
+import { FieldError, fieldErrorId } from "@/components/field-error";
+import { fleetAlertsSchema } from "@/features/maintenance/schemas";
+import { signatureUploadSchema } from "@/features/signatures/schemas";
+import { INITIAL_ACTION_STATE } from "@/lib/action-state";
 import { translateValidation } from "@/lib/i18n-helpers";
 import { compressImageFile } from "@/lib/image-compress";
+import { useFormValidation } from "@/lib/use-form-validation";
 
 export function AlertSettingsForm({
   nearServiceKm,
@@ -15,10 +20,38 @@ export function AlertSettingsForm({
   const t = useTranslations();
   const tSettings = useTranslations("settings");
   const tCommon = useTranslations("common");
-  const [state, action, pending] = useActionState(settingsAction, { error: "", message: "" });
+  const [state, action, pending] = useActionState(settingsAction, INITIAL_ACTION_STATE);
+  const [kmValue, setKmValue] = useState(String(nearServiceKm));
+  const [daysValue, setDaysValue] = useState(String(expirySoonDays));
+  const { fieldErrors, formError, clearField, validate } = useFormValidation(
+    state.fieldErrors,
+    state.error,
+  );
+
+  useEffect(() => {
+    setKmValue(String(nearServiceKm));
+    setDaysValue(String(expirySoonDays));
+  }, [nearServiceKm, expirySoonDays]);
+
+  const validateBeforeSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    const check = validate(
+      fleetAlertsSchema,
+      { nearServiceKm: kmValue, expirySoonDays: daysValue },
+      "Check the alert threshold values.",
+      event.currentTarget,
+    );
+    if (!check.ok) {
+      event.preventDefault();
+    }
+  };
+
+  const showSummaryError = Boolean(formError && !Object.values(fieldErrors).includes(formError));
+
   return (
     <form
+      noValidate
       action={action}
+      onSubmit={validateBeforeSubmit}
       className="grid gap-4 rounded-2xl border border-[var(--edge)] bg-[var(--surface)] p-5"
     >
       <input type="hidden" name="operation" value="alerts" />
@@ -32,9 +65,23 @@ export function AlertSettingsForm({
           name="nearServiceKm"
           inputMode="numeric"
           pattern="[0-9]+"
-          defaultValue={nearServiceKm}
+          maxLength={6}
+          value={kmValue}
+          onChange={(e) => {
+            setKmValue(e.target.value);
+            clearField("nearServiceKm");
+          }}
+          aria-invalid={Boolean(fieldErrors.nearServiceKm)}
+          aria-describedby={
+            fieldErrors.nearServiceKm ? fieldErrorId("alerts", "nearServiceKm") : undefined
+          }
           required
           className="mt-2 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-black/20 px-3"
+        />
+        <FieldError
+          id={fieldErrorId("alerts", "nearServiceKm")}
+          message={fieldErrors.nearServiceKm}
+          className="mt-1 text-xs text-red-300"
         />
       </label>
       <label className="block text-sm">
@@ -43,17 +90,31 @@ export function AlertSettingsForm({
           name="expirySoonDays"
           inputMode="numeric"
           pattern="[0-9]+"
-          defaultValue={expirySoonDays}
+          maxLength={4}
+          value={daysValue}
+          onChange={(e) => {
+            setDaysValue(e.target.value);
+            clearField("expirySoonDays");
+          }}
+          aria-invalid={Boolean(fieldErrors.expirySoonDays)}
+          aria-describedby={
+            fieldErrors.expirySoonDays ? fieldErrorId("alerts", "expirySoonDays") : undefined
+          }
           required
           className="mt-2 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-black/20 px-3"
         />
+        <FieldError
+          id={fieldErrorId("alerts", "expirySoonDays")}
+          message={fieldErrors.expirySoonDays}
+          className="mt-1 text-xs text-red-300"
+        />
       </label>
-      {state.error && (
+      {showSummaryError && (
         <p role="alert" className="text-sm text-red-300">
-          {translateValidation(t, state.error)}
+          {translateValidation(t, formError)}
         </p>
       )}
-      {state.message && (
+      {!formError && state.message && (
         <p role="status" className="text-sm text-[var(--accent)]">
           {translateValidation(t, state.message)}
         </p>
@@ -81,18 +142,19 @@ export function SignatureForm({
   const t = useTranslations();
   const tSettings = useTranslations("settings");
   const tCommon = useTranslations("common");
-  const [state, action, pending] = useActionState(settingsAction, { error: "", message: "" });
+  const [state, action, pending] = useActionState(settingsAction, INITIAL_ACTION_STATE);
   const [userId, setUserId] = useState(initialUser);
   const [file, setFile] = useState<File | null>(null);
   const [dimensions, setDimensions] = useState<{ width: number; height: number } | null>(null);
   const [preview, setPreview] = useState("");
-  const [error, setError] = useState("");
   const [compressing, setCompressing] = useState(false);
   const [hasStrokes, setHasStrokes] = useState(false);
   const submitted = useRef<HTMLInputElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const drawingRef = useRef(false);
   const lastPointRef = useRef<{ x: number; y: number } | null>(null);
+  const { fieldErrors, formError, clearField, resetErrors, setErrors, validate } =
+    useFormValidation(state.fieldErrors, state.error);
 
   useEffect(() => {
     if (!file) {
@@ -104,6 +166,18 @@ export function SignatureForm({
     return () => URL.revokeObjectURL(src);
   }, [file]);
 
+  useEffect(() => {
+    if (state.status !== "success" || !state.message) return;
+    setFile(null);
+    setDimensions(null);
+    resetErrors();
+    setHasStrokes(false);
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext("2d");
+    if (canvas && ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (submitted.current) submitted.current.value = "";
+  }, [resetErrors, state.message, state.status]);
+
   const current = existing.find((s) => s.userId === userId);
 
   const attachFile = (nextFile: File, width?: number, height?: number) => {
@@ -112,16 +186,19 @@ export function SignatureForm({
     if (submitted.current) submitted.current.files = transfer.files;
     setFile(nextFile);
     setDimensions(width && height ? { width, height } : null);
+    clearField("signature");
   };
 
   const selectFile = async (value: File | null) => {
-    setError("");
+    clearField("signature");
     if (!value) return;
     if (
       !["image/png", "image/jpeg", "image/webp"].includes(value.type) ||
+      value.size < 1 ||
       value.size > 10 * 1024 * 1024
     ) {
-      setError(translateValidation(t, "Use a PNG, JPEG or WebP image up to 5 MB."));
+      const msg = "Use a PNG, JPEG or WebP image up to 5 MB.";
+      setErrors(msg, { signature: msg });
       return;
     }
     setCompressing(true);
@@ -137,7 +214,7 @@ export function SignatureForm({
     } catch (cause) {
       const raw =
         cause instanceof Error ? cause.message : "Use a PNG, JPEG or WebP image up to 5 MB.";
-      setError(translateValidation(t, raw));
+      setErrors(raw, { signature: raw });
     } finally {
       setCompressing(false);
     }
@@ -201,10 +278,11 @@ export function SignatureForm({
   const applyDrawing = () => {
     const canvas = canvasRef.current;
     if (!canvas || !hasStrokes) return;
-    setError("");
+    clearField("signature");
     canvas.toBlob((blob) => {
       if (!blob) {
-        setError(translateValidation(t, "Could not capture drawn signature. Please try again."));
+        const msg = "Could not capture drawn signature. Please try again.";
+        setErrors(msg, { signature: msg });
         return;
       }
       const drawn = new File([blob], "drawn-signature.png", {
@@ -215,9 +293,31 @@ export function SignatureForm({
     }, "image/png");
   };
 
+  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    const check = validate(
+      signatureUploadSchema,
+      { userId },
+      "Select an active user.",
+      event.currentTarget,
+    );
+    if (!check.ok) {
+      event.preventDefault();
+      return;
+    }
+    if (!file) {
+      event.preventDefault();
+      const msg = "Draw a signature, take a photo, or upload a signature image.";
+      setErrors(msg, { signature: msg });
+    }
+  };
+
+  const showSummaryError = Boolean(formError && !Object.values(fieldErrors).includes(formError));
+
   return (
     <form
+      noValidate
       action={action}
+      onSubmit={handleSubmit}
       className="grid gap-5 rounded-2xl border border-[var(--edge)] bg-[var(--surface)] p-5"
     >
       <input type="hidden" name="operation" value="signature" />
@@ -230,13 +330,16 @@ export function SignatureForm({
         {tSettings("selectUser")}
         <select
           name="userId"
+          required
+          aria-invalid={Boolean(fieldErrors.userId)}
+          aria-describedby={fieldErrors.userId ? fieldErrorId("sig", "userId") : undefined}
           className="mt-2 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-black/20 px-3"
           value={userId}
           onChange={(e) => {
             setUserId(e.target.value);
             setFile(null);
             setDimensions(null);
-            setError("");
+            resetErrors();
             clearPad();
             if (submitted.current) submitted.current.value = "";
           }}
@@ -247,6 +350,11 @@ export function SignatureForm({
             </option>
           ))}
         </select>
+        <FieldError
+          id={fieldErrorId("sig", "userId")}
+          message={fieldErrors.userId}
+          className="mt-1 text-xs text-red-300"
+        />
       </label>
 
       <div className="space-y-2">
@@ -320,6 +428,11 @@ export function SignatureForm({
           aria-label={tSettings("userSignature")}
         />
       </div>
+      <FieldError
+        id={fieldErrorId("sig", "signature")}
+        message={fieldErrors.signature}
+        className="text-xs text-red-300"
+      />
 
       {compressing && (
         <p className="text-xs text-[var(--muted)]" role="status">
@@ -350,12 +463,12 @@ export function SignatureForm({
 
       <p className="text-xs text-[var(--muted)]">{tSettings("signatureStorageNote")}</p>
 
-      {(error || state.error) && (
+      {showSummaryError && (
         <p role="alert" className="text-sm text-red-300">
-          {error || translateValidation(t, state.error)}
+          {translateValidation(t, formError)}
         </p>
       )}
-      {state.message && (
+      {state.message && !formError && (
         <p role="status" className="text-sm text-[var(--accent)]">
           {translateValidation(t, state.message)}
         </p>
@@ -363,7 +476,7 @@ export function SignatureForm({
       <button
         type="submit"
         className="min-h-11 rounded-lg bg-[var(--accent)] px-4 text-sm font-semibold text-black disabled:opacity-50"
-        disabled={pending || compressing || !file || !!error}
+        disabled={pending || compressing || !file || Boolean(fieldErrors.signature)}
       >
         {pending ? tCommon("saving") : tSettings("saveSignature")}
       </button>

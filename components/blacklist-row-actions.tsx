@@ -7,7 +7,10 @@ import {
   getCustomerBlacklistHistoryAction,
   updateBlacklistEntryAction,
 } from "@/app/[locale]/(protected)/customers/actions";
+import { FieldError, fieldErrorId } from "@/components/field-error";
+import { blacklistUpdateSchema } from "@/features/customers/schemas";
 import { translateValidation } from "@/lib/i18n-helpers";
+import { useFormValidation } from "@/lib/use-form-validation";
 import { CalendarInput } from "./calendar-input";
 import { useToast } from "./toast";
 import { UnblacklistButton } from "./unblacklist-button";
@@ -48,31 +51,32 @@ export function BlacklistRowActions({
   const [description, setDescription] = useState(entry.description);
   const [startsAt, setStartsAt] = useState(entry.startsAt ?? "");
   const [endsAt, setEndsAt] = useState(entry.endsAt ?? "");
-  const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, startSave] = useTransition();
   const [historyLoading, startHistory] = useTransition();
   const [historyError, setHistoryError] = useState("");
   const [historyData, setHistoryData] = useState<HistoryPayload | null>(null);
   const { show } = useToast();
   const router = useRouter();
+  const { fieldErrors, formError, clearField, resetErrors, setErrors, validate } =
+    useFormValidation();
 
   const openEdit = () => {
     setReason(entry.reason);
     setDescription(entry.description);
     setStartsAt(entry.startsAt ?? "");
     setEndsAt(entry.endsAt ?? "");
-    setErrors({});
+    resetErrors();
     setEditing(true);
   };
 
-  const saveEdit = () => {
-    const next: Record<string, string> = {};
-    if (!reason.trim()) next.reason = translateValidation(t, "Reason is required.");
-    if (!description.trim()) next.description = translateValidation(t, "Description is required.");
-    if (startsAt && endsAt && endsAt < startsAt)
-      next.endsAt = translateValidation(t, "End date cannot be before start date.");
-    setErrors(next);
-    if (Object.keys(next).length) return;
+  const saveEdit = (form: HTMLFormElement) => {
+    const check = validate(
+      blacklistUpdateSchema,
+      { id: entry.id, reason, description, startsAt, endsAt },
+      "Check the blacklist details.",
+      form,
+    );
+    if (!check.ok) return;
     startSave(async () => {
       try {
         const result = await updateBlacklistEntryAction({
@@ -83,17 +87,15 @@ export function BlacklistRowActions({
           endsAt,
         });
         if (!result.ok) {
-          setErrors({ form: translateValidation(t, result.message) });
-          show(result.message, "error", `blacklist-edit-${entry.id}`);
+          setErrors(result.message, result.fieldErrors ?? {});
+          show(result.message, "error", `blacklist-edit-${entry.id}-${Date.now()}`);
           return;
         }
-        show(result.message, "success", `blacklist-edit-${entry.id}`);
+        show(result.message, "success", `blacklist-edit-${entry.id}-${Date.now()}`);
         setEditing(false);
         router.refresh();
       } catch {
-        setErrors({
-          form: translateValidation(t, "We could not update this blacklist record. Please retry."),
-        });
+        setErrors("We could not update this blacklist record. Please retry.");
       }
     });
   };
@@ -112,10 +114,12 @@ export function BlacklistRowActions({
     });
   };
 
+  const showSummaryError = Boolean(formError && !Object.values(fieldErrors).includes(formError));
+
   return (
     <>
       <div className="flex flex-wrap items-center justify-center gap-1.5">
-        {canUpdate && (
+        {canUpdate && entry.isActive && (
           <button
             type="button"
             onClick={openEdit}
@@ -150,9 +154,10 @@ export function BlacklistRowActions({
           className="fixed inset-0 z-[60] grid place-items-end bg-black/75 sm:place-items-center sm:p-4"
         >
           <form
+            noValidate
             onSubmit={(event) => {
               event.preventDefault();
-              saveEdit();
+              saveEdit(event.currentTarget);
             }}
             onMouseDown={(event) => event.stopPropagation()}
             className="max-h-[calc(100dvh-.5rem)] w-full overflow-y-auto rounded-t-2xl border border-[var(--edge)] bg-[var(--raised)] text-start sm:max-h-[90vh] sm:max-w-2xl sm:rounded-2xl"
@@ -182,26 +187,52 @@ export function BlacklistRowActions({
               <label className="block text-sm">
                 {tCommon("reason")}
                 <input
+                  name="reason"
+                  required
                   value={reason}
-                  onChange={(e) => setReason(e.target.value)}
-                  aria-invalid={Boolean(errors.reason)}
+                  onChange={(e) => {
+                    setReason(e.target.value);
+                    clearField("reason");
+                  }}
+                  aria-invalid={Boolean(fieldErrors.reason)}
+                  aria-describedby={
+                    fieldErrors.reason ? fieldErrorId(`bledit-${entry.id}`, "reason") : undefined
+                  }
                   maxLength={300}
                   className="mt-2 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-black/20 px-3"
                 />
               </label>
-              {errors.reason && <p className="text-sm text-red-300">{errors.reason}</p>}
+              <FieldError
+                id={fieldErrorId(`bledit-${entry.id}`, "reason")}
+                message={fieldErrors.reason}
+                className="text-sm text-red-400"
+              />
 
               <label className="block text-sm">
                 {tCommon("description")}
                 <textarea
+                  name="description"
+                  required
                   value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  aria-invalid={Boolean(errors.description)}
+                  onChange={(e) => {
+                    setDescription(e.target.value);
+                    clearField("description");
+                  }}
+                  aria-invalid={Boolean(fieldErrors.description)}
+                  aria-describedby={
+                    fieldErrors.description
+                      ? fieldErrorId(`bledit-${entry.id}`, "description")
+                      : undefined
+                  }
                   maxLength={2000}
                   className="mt-2 min-h-28 w-full rounded-lg border border-[var(--edge)] bg-black/20 p-3"
                 />
               </label>
-              {errors.description && <p className="text-sm text-red-300">{errors.description}</p>}
+              <FieldError
+                id={fieldErrorId(`bledit-${entry.id}`, "description")}
+                message={fieldErrors.description}
+                className="text-sm text-red-400"
+              />
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <label htmlFor={`edit-bl-start-${entry.id}`} className="text-sm">
@@ -209,7 +240,12 @@ export function BlacklistRowActions({
                   <CalendarInput
                     id={`edit-bl-start-${entry.id}`}
                     value={startsAt}
-                    onChange={setStartsAt}
+                    ariaInvalid={Boolean(fieldErrors.startsAt)}
+                    onChange={(val) => {
+                      setStartsAt(val);
+                      clearField("startsAt");
+                      clearField("endsAt");
+                    }}
                   />
                 </label>
                 <label htmlFor={`edit-bl-end-${entry.id}`} className="text-sm">
@@ -217,14 +253,28 @@ export function BlacklistRowActions({
                   <CalendarInput
                     id={`edit-bl-end-${entry.id}`}
                     value={endsAt}
-                    onChange={setEndsAt}
+                    min={startsAt || undefined}
+                    ariaInvalid={Boolean(fieldErrors.endsAt)}
+                    onChange={(val) => {
+                      setEndsAt(val);
+                      clearField("endsAt");
+                    }}
                   />
                 </label>
               </div>
-              {errors.endsAt && <p className="text-sm text-red-300">{errors.endsAt}</p>}
-              {errors.form && (
-                <p role="alert" className="text-sm text-red-300">
-                  {errors.form}
+              <FieldError
+                id={fieldErrorId(`bledit-${entry.id}`, "startsAt")}
+                message={fieldErrors.startsAt}
+                className="text-sm text-red-400"
+              />
+              <FieldError
+                id={fieldErrorId(`bledit-${entry.id}`, "endsAt")}
+                message={fieldErrors.endsAt}
+                className="text-sm text-red-400"
+              />
+              {showSummaryError && (
+                <p role="alert" className="text-sm text-red-400">
+                  {translateValidation(t, formError)}
                 </p>
               )}
             </div>

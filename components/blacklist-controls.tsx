@@ -31,6 +31,10 @@ export function BlacklistControls({
   ] as const;
 
   const navigate = (nextQuery: string, nextStatus = status) => {
+    if (timer.current) {
+      clearTimeout(timer.current);
+      timer.current = null;
+    }
     const next = new URLSearchParams(params.toString());
     if (nextQuery.trim()) next.set("q", nextQuery.trim());
     else next.delete("q");
@@ -65,6 +69,7 @@ export function BlacklistControls({
           <span className="sr-only">{tCommon("search")}</span>
           <input
             value={query}
+            maxLength={120}
             onChange={(event) => {
               const value = event.target.value;
               setQuery(value);

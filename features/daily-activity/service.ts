@@ -20,6 +20,7 @@ import { z } from "zod";
 import { db } from "@/db/client";
 import { auditLogs, branches, roles, userBranches, userRoles, users } from "@/db/schema";
 import type { Identity } from "@/lib/auth";
+import { escapeLikePattern } from "@/lib/validation";
 import {
   ACTIVITY_CATEGORY_LABELS,
   ACTIVITY_EVENT_META,
@@ -40,7 +41,7 @@ import {
   resolveFilteredActivityEvents,
 } from "./calculations";
 
-const uuidSchema = z.string().uuid();
+const uuidSchema = z.uuid();
 
 const effectiveEventSql = sql<string>`CASE
   WHEN ${auditLogs.event} = 'VEHICLE_UPDATED'
@@ -317,7 +318,7 @@ export async function loadDailyActivity(
     filterConditions.push(lte(auditLogs.createdAt, toDate));
   }
   if (q) {
-    const pattern = `%${q}%`;
+    const pattern = `%${escapeLikePattern(q)}%`;
     const searchCond = or(
       ilike(users.displayName, pattern),
       ilike(users.username, pattern),

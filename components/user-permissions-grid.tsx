@@ -118,7 +118,7 @@ export function UserPermissionsGrid({
                       value={value}
                       data-module={moduleName}
                       disabled={disabled}
-                      defaultChecked={!disabled && selectedSet.has(value)}
+                      defaultChecked={selectedSet.has(value)}
                     />
                     <span>{tAdmin(`actions.${action}`)}</span>
                   </label>

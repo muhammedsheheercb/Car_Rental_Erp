@@ -9,6 +9,7 @@ import { branches, roles, userBranches, userPermissions, userRoles, users } from
 import { allowedRolesForActor, canManageUserTarget, type UserRole } from "@/features/admin/users";
 import { can, requirePagePermission } from "@/lib/auth";
 import { translateStatus } from "@/lib/i18n-helpers";
+import { escapeLikePattern } from "@/lib/validation";
 import { createUserAction } from "../actions";
 
 const PAGE_SIZE = 15;
@@ -29,14 +30,15 @@ export default async function UsersPage({
     getTranslations("status"),
     getTranslations("auth"),
   ]);
-  const q = query.q?.trim() ?? "";
+  const q = (query.q ?? "").trim().slice(0, 120);
+  const escapedQ = q ? `%${escapeLikePattern(q)}%` : "";
   const roleFilter = ["SUPER_ADMIN", "ADMIN", "USER"].includes(query.role ?? "")
     ? (query.role as UserRole)
     : "";
   const statusFilter = ["active", "inactive"].includes(query.status ?? "")
     ? (query.status as "active" | "inactive")
     : "";
-  const page = Math.max(1, Number.parseInt(query.page ?? "1", 10) || 1);
+  const page = Math.min(100000, Math.max(1, Number.parseInt(query.page ?? "1", 10) || 1));
 
   const actorScope =
     actor.role === "SUPER_ADMIN"
@@ -56,7 +58,7 @@ export default async function UsersPage({
 
   const where = and(
     actorScope,
-    q ? or(ilike(users.displayName, `%${q}%`), ilike(users.username, `%${q}%`)) : undefined,
+    escapedQ ? or(ilike(users.displayName, escapedQ), ilike(users.username, escapedQ)) : undefined,
     roleFilter ? eq(roles.name, roleFilter) : undefined,
     statusFilter === "active"
       ? eq(users.isActive, true)
@@ -369,6 +371,7 @@ export default async function UsersPage({
       {canCreate && (
         <TrimmedForm
           action={createUserAction}
+          schemaName="userCreate"
           className="h-fit rounded-2xl border border-[var(--edge)] bg-[var(--surface)] p-5"
         >
           <h2 className="text-lg font-semibold">{tAdmin("newUser")}</h2>
@@ -378,6 +381,7 @@ export default async function UsersPage({
             <input
               name="displayName"
               required
+              aria-required="true"
               maxLength={120}
               className="mt-2 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-black/20 px-3"
             />
@@ -387,8 +391,11 @@ export default async function UsersPage({
             <input
               name="username"
               required
+              aria-required="true"
               minLength={3}
               maxLength={64}
+              pattern="[A-Za-z0-9._-]{3,64}"
+              autoComplete="off"
               placeholder={tAdmin("usernamePlaceholder")}
               className="mt-2 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-black/20 px-3"
             />
@@ -399,6 +406,8 @@ export default async function UsersPage({
               name="initialPassword"
               type="password"
               minLength={12}
+              maxLength={128}
+              autoComplete="new-password"
               required
               placeholder={tAdmin("minPasswordPlaceholder")}
               className="mt-2 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-black/20 px-3"
@@ -408,6 +417,8 @@ export default async function UsersPage({
             {tAdmin("roleCol")}
             <select
               name="role"
+              required
+              aria-required="true"
               defaultValue={assignableRoles.includes("USER") ? "USER" : assignableRoles[0]}
               className="mt-2 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-black/20 px-3"
             >
@@ -419,10 +430,7 @@ export default async function UsersPage({
             </select>
           </label>
           <fieldset className="mt-5">
-            <legend className="text-sm font-medium">
-              {tAdmin("branchAccess")}
-              {actor.role !== "SUPER_ADMIN" ? " *" : ""}
-            </legend>
+            <legend className="text-sm font-medium">{tAdmin("branchAccess")}</legend>
             {branchRows.map((branch) => (
               <label key={branch.id} className="mt-2 flex min-h-11 items-center gap-2 text-sm">
                 <input type="checkbox" name="branchIds" value={branch.id} />

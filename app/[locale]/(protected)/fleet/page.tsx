@@ -30,6 +30,7 @@ import {
 import { formatOmanDateTime } from "@/features/rentals/booking-calculations";
 import { can, requirePagePermission } from "@/lib/auth";
 import { translateStatus } from "@/lib/i18n-helpers";
+import { escapeLikePattern } from "@/lib/validation";
 
 const PAGE_SIZE = 15;
 const UUID_RE = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -95,8 +96,18 @@ export default async function FleetPage({
     getTranslations("common"),
     getTranslations("status"),
   ]);
-  const currentPage = Math.max(1, Number(page) || 1);
+  const currentPage = Math.min(100000, Math.max(1, Number.parseInt(page, 10) || 1));
   const today = formatOmanDateTime(new Date()).slice(0, 10);
+  const likeTerm = (raw?: string) => {
+    const cleaned = (raw ?? "").trim().slice(0, 120);
+    return cleaned ? `%${escapeLikePattern(cleaned)}%` : "";
+  };
+  const trimmedBranch = (branch ?? "").trim().slice(0, 120);
+  const branchPattern = likeTerm(trimmedBranch);
+  const regPattern = likeTerm(registration);
+  const brandPattern = likeTerm(brand);
+  const modelPattern = likeTerm(model);
+  const qPattern = likeTerm(q);
 
   const filterWhere =
     filter === "available"
@@ -121,25 +132,29 @@ export default async function FleetPage({
                     ? lt(vehicleInsurance.validUntil, today)
                     : undefined;
 
-  const branchWhere = branch
-    ? UUID_RE.test(branch)
-      ? eq(vehicles.branchId, branch)
-      : or(ilike(branches.name, `%${branch}%`), ilike(branches.code, `%${branch}%`))
+  const branchWhere = trimmedBranch
+    ? UUID_RE.test(trimmedBranch)
+      ? eq(vehicles.branchId, trimmedBranch)
+      : or(ilike(branches.name, branchPattern), ilike(branches.code, branchPattern))
     : undefined;
 
   const where = and(
-    actor.role === "SUPER_ADMIN" ? undefined : inArray(vehicles.branchId, actor.branchIds),
+    actor.role === "SUPER_ADMIN"
+      ? undefined
+      : actor.branchIds.length
+        ? inArray(vehicles.branchId, actor.branchIds)
+        : sql`false`,
     branchWhere,
-    registration ? ilike(vehicles.registrationNumber, `%${registration}%`) : undefined,
-    brand ? ilike(vehicleBrands.name, `%${brand}%`) : undefined,
-    model ? ilike(vehicleModels.name, `%${model}%`) : undefined,
-    q
+    regPattern ? ilike(vehicles.registrationNumber, regPattern) : undefined,
+    brandPattern ? ilike(vehicleBrands.name, brandPattern) : undefined,
+    modelPattern ? ilike(vehicleModels.name, modelPattern) : undefined,
+    qPattern
       ? or(
-          ilike(vehicles.registrationNumber, `%${q}%`),
-          ilike(vehicles.vehicleNumber, `%${q}%`),
-          ilike(vehicleBrands.name, `%${q}%`),
-          ilike(vehicleModels.name, `%${q}%`),
-          ilike(branches.name, `%${q}%`),
+          ilike(vehicles.registrationNumber, qPattern),
+          ilike(vehicles.vehicleNumber, qPattern),
+          ilike(vehicleBrands.name, qPattern),
+          ilike(vehicleModels.name, qPattern),
+          ilike(branches.name, qPattern),
         )
       : undefined,
     filterWhere,
@@ -200,7 +215,11 @@ export default async function FleetPage({
         .where(
           and(
             eq(branches.isActive, true),
-            actor.role === "SUPER_ADMIN" ? undefined : inArray(branches.id, actor.branchIds),
+            actor.role === "SUPER_ADMIN"
+              ? undefined
+              : actor.branchIds.length
+                ? inArray(branches.id, actor.branchIds)
+                : sql`false`,
           ),
         )
         .orderBy(asc(branches.name)),
@@ -222,28 +241,29 @@ export default async function FleetPage({
   );
 
   const vehicleIds = records.map((v) => v.id);
-  const commitmentRows = vehicleIds.length
-    ? await db
-        .select({
-          vehicleId: rentals.vehicleId,
-          rentalId: rentals.id,
-          agreementNumber: rentals.agreementNumber,
-          status: rentals.status,
-          customerName: customers.name,
-        })
-        .from(rentals)
-        .innerJoin(customers, eq(customers.id, rentals.customerId))
-        .where(
-          and(
-            inArray(rentals.vehicleId, vehicleIds),
-            inArray(rentals.status, ["ACTIVE", "RESERVED"]),
-          ),
-        )
-        .orderBy(
-          sql`case when ${rentals.status} = 'ACTIVE' then 0 else 1 end`,
-          asc(rentals.startsAt),
-        )
-    : [];
+  const commitmentRows =
+    vehicleIds.length && can(actor, "rentals", "read")
+      ? await db
+          .select({
+            vehicleId: rentals.vehicleId,
+            rentalId: rentals.id,
+            agreementNumber: rentals.agreementNumber,
+            status: rentals.status,
+            customerName: customers.name,
+          })
+          .from(rentals)
+          .innerJoin(customers, eq(customers.id, rentals.customerId))
+          .where(
+            and(
+              inArray(rentals.vehicleId, vehicleIds),
+              inArray(rentals.status, ["ACTIVE", "RESERVED"]),
+            ),
+          )
+          .orderBy(
+            sql`case when ${rentals.status} = 'ACTIVE' then 0 else 1 end`,
+            asc(rentals.startsAt),
+          )
+      : [];
 
   const activeByVehicle = new Map<
     string,

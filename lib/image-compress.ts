@@ -37,7 +37,10 @@ export async function compressImageFile(
   if (!ALLOWED_TYPES.has(file.type)) {
     throw new Error("Use a PNG, JPEG or WebP image up to 5 MB.");
   }
-  if (file.size < 1 || file.size > maxInputBytes) {
+  if (file.size < 1) {
+    throw new Error("Use a PNG, JPEG or WebP image up to 5 MB.");
+  }
+  if (file.size > maxInputBytes) {
     throw new Error(`Image must be ${Math.round(maxInputBytes / (1024 * 1024))} MB or smaller.`);
   }
 
@@ -52,7 +55,7 @@ export async function compressImageFile(
 
     const naturalWidth = img.naturalWidth;
     const naturalHeight = img.naturalHeight;
-    if (!naturalWidth || !naturalHeight) {
+    if (!naturalWidth || !naturalHeight || naturalWidth * naturalHeight > 100_000_000) {
       throw new Error("This image could not be read.");
     }
 

@@ -53,6 +53,10 @@ export function OperationalFilters({ direction = "down" }: { direction?: "down" 
     };
   }, [open]);
   const apply = (next: Record<string, string>) => {
+    if (timer.current) {
+      clearTimeout(timer.current);
+      timer.current = null;
+    }
     const params = new URLSearchParams(searchParams);
     for (const [name] of fields)
       next[name]?.trim() ? params.set(name, next[name].trim()) : params.delete(name);
@@ -83,6 +87,7 @@ export function OperationalFilters({ direction = "down" }: { direction?: "down" 
               {tFilters(labelKey)}
               <input
                 value={values[name] ?? ""}
+                maxLength={120}
                 onChange={(event) => {
                   const next = { ...values, [name]: event.target.value };
                   setValues(next);

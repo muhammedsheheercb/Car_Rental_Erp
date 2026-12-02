@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
@@ -32,7 +32,11 @@ export default async function InvoicePage({
     .where(
       and(
         eq(invoices.id, id),
-        actor.role === "SUPER_ADMIN" ? undefined : inArray(invoices.branchId, actor.branchIds),
+        actor.role === "SUPER_ADMIN"
+          ? undefined
+          : actor.branchIds.length
+            ? inArray(invoices.branchId, actor.branchIds)
+            : sql`false`,
       ),
     );
   if (!i) notFound();

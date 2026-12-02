@@ -53,7 +53,7 @@ export default async function DailyActivityPage({
   ]);
   if (!canAccessDailyActivity(actor)) redirect(`/${locale}/forbidden`);
 
-  const requestedPage = Math.max(1, Number.parseInt(query.page ?? "1", 10) || 1);
+  const requestedPage = Math.min(100000, Math.max(1, Number.parseInt(query.page ?? "1", 10) || 1));
   const data = await loadDailyActivity(actor, locale, {
     q: query.q,
     branchId: query.branchId,

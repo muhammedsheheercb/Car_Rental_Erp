@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, or } from "drizzle-orm";
+import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { ServiceForm, ServiceStatusForm } from "@/components/service-form";
@@ -41,7 +41,8 @@ export default async function ServicePage({
     getTranslations("common"),
     getTranslations("status"),
   ]);
-  const page = Math.max(1, Number.parseInt(query.page ?? "1", 10) || 1);
+  const page = Math.min(100000, Math.max(1, Number.parseInt(query.page ?? "1", 10) || 1));
+  const q = (query.q ?? "").trim().slice(0, 120);
   const statusFilter = ["SCHEDULED", "IN_PROGRESS", "COMPLETED", "CANCELLED"].includes(
     query.status ?? "",
   )
@@ -50,6 +51,10 @@ export default async function ServicePage({
   const branchFilter =
     query.branch && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(query.branch)
       ? query.branch
+      : "";
+  const initialVehicleId =
+    query.vehicleId && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(query.vehicleId)
+      ? query.vehicleId
       : "";
   const [fleet, staff, bookings, records] = await Promise.all([
     db
@@ -60,7 +65,11 @@ export default async function ServicePage({
       .where(
         and(
           eq(vehicles.isActive, true),
-          actor.role === "SUPER_ADMIN" ? undefined : inArray(vehicles.branchId, actor.branchIds),
+          actor.role === "SUPER_ADMIN"
+            ? undefined
+            : actor.branchIds.length
+              ? inArray(vehicles.branchId, actor.branchIds)
+              : sql`false`,
         ),
       ),
     db
@@ -72,7 +81,9 @@ export default async function ServicePage({
           eq(users.isActive, true),
           actor.role === "SUPER_ADMIN"
             ? undefined
-            : or(eq(users.id, actor.id), inArray(userBranches.branchId, actor.branchIds)),
+            : actor.branchIds.length
+              ? or(eq(users.id, actor.id), inArray(userBranches.branchId, actor.branchIds))
+              : eq(users.id, actor.id),
         ),
       ),
     db
@@ -82,9 +93,14 @@ export default async function ServicePage({
       .where(
         and(
           inArray(rentals.status, ["ACTIVE", "RETURNED"]),
-          actor.role === "SUPER_ADMIN" ? undefined : inArray(rentals.branchId, actor.branchIds),
+          actor.role === "SUPER_ADMIN"
+            ? undefined
+            : actor.branchIds.length
+              ? inArray(rentals.branchId, actor.branchIds)
+              : sql`false`,
         ),
-      ),
+      )
+      .orderBy(desc(rentals.startsAt)),
     db
       .select({ s: vehicleServices, v: vehicles, branch: branches.name, staff: users.displayName })
       .from(vehicleServices)
@@ -94,7 +110,9 @@ export default async function ServicePage({
       .where(
         actor.role === "SUPER_ADMIN"
           ? undefined
-          : inArray(vehicleServices.branchId, actor.branchIds),
+          : actor.branchIds.length
+            ? inArray(vehicleServices.branchId, actor.branchIds)
+            : sql`false`,
       )
       .orderBy(desc(vehicleServices.createdAt)),
   ]);
@@ -108,14 +126,14 @@ export default async function ServicePage({
     if (branchFilter && (s.branchId ?? v.branchId) !== branchFilter) return false;
     return `${v.vehicleNumber} ${v.registrationNumber} ${s.type} ${s.status} ${String(s.snapshot.customer ?? "")}`
       .toLowerCase()
-      .includes((query.q ?? "").toLowerCase());
+      .includes(q.toLowerCase());
   });
   const totalPages = Math.max(1, Math.ceil(filtered.length / 15));
   const safePage = Math.min(page, totalPages);
   const shown = filtered.slice((safePage - 1) * 15, safePage * 15);
   const servicePageHref = (nextPage: number) => {
     const p = new URLSearchParams();
-    if (query.q) p.set("q", query.q);
+    if (q) p.set("q", q);
     if (statusFilter) p.set("status", statusFilter);
     if (branchFilter) p.set("branch", branchFilter);
     p.set("page", String(nextPage));
@@ -146,7 +164,7 @@ export default async function ServicePage({
           actorId={actor.id}
           now={now}
           initialServiceBy={query.serviceBy === "CUSTOMER" ? "CUSTOMER" : "COMPANY"}
-          initialVehicleId={query.vehicleId}
+          initialVehicleId={initialVehicleId}
           vehicles={fleet
             .filter(({ v }) => can(actor, "fleet", "create", v.branchId))
             .map(({ v, brand, branch }) => ({
@@ -174,10 +192,14 @@ export default async function ServicePage({
             }))}
         />
       )}
-      <form className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <form
+        key={`${q}|${statusFilter}|${branchFilter}`}
+        className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
+      >
         <input
           name="q"
-          defaultValue={query.q}
+          maxLength={120}
+          defaultValue={q}
           placeholder={tService("searchPlaceholder")}
           aria-label={tCommon("search")}
           className="min-h-11 rounded-lg border border-[var(--edge)] bg-[var(--surface)] px-3 text-sm"
@@ -214,7 +236,7 @@ export default async function ServicePage({
           >
             {tCommon("search")}
           </button>
-          {(query.q || statusFilter || branchFilter) && (
+          {(q || statusFilter || branchFilter) && (
             <Link
               href={`/${locale}/service` as never}
               className="min-h-11 content-center rounded-lg border border-[var(--edge)] px-3 text-sm text-[var(--accent)]"
@@ -255,8 +277,10 @@ export default async function ServicePage({
             {!["COMPLETED", "CANCELLED"].includes(s.status) &&
               can(actor, "fleet", "update", s.branchId ?? v.branchId) && (
                 <ServiceStatusForm
+                  key={`${s.id}-${s.status}`}
                   serviceId={s.id}
-                  currentKm={v.currentOdometerKm}
+                  currentKm={Math.max(v.currentOdometerKm, s.kmReading ?? 0)}
+                  outAtIso={(s.outAt ?? s.createdAt).toISOString()}
                   status={s.status}
                   now={now}
                 />

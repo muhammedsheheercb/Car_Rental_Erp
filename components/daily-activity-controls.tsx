@@ -87,8 +87,13 @@ export function DailyActivityControls({
     if (trimmedQ) params.set("q", trimmedQ);
     if (nextState.branchId) params.set("branchId", nextState.branchId);
     if (scopeMode !== "SELF" && nextState.userId) params.set("userId", nextState.userId);
-    if (nextState.from) params.set("from", nextState.from);
-    if (nextState.to) params.set("to", nextState.to);
+    let nextFrom = nextState.from;
+    let nextTo = nextState.to;
+    if (nextFrom && nextTo && nextFrom > nextTo) {
+      [nextFrom, nextTo] = [nextTo, nextFrom];
+    }
+    if (nextFrom) params.set("from", nextFrom);
+    if (nextTo) params.set("to", nextTo);
     if (nextState.activityType && nextState.activityType !== "ALL") {
       params.set("activityType", nextState.activityType);
     }
@@ -157,6 +162,7 @@ export function DailyActivityControls({
           <input
             type="search"
             name="q"
+            maxLength={120}
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder={tActivity("searchPlaceholder")}
@@ -261,7 +267,10 @@ export function DailyActivityControls({
           name="from"
           label={tCommon("fromDateTime")}
           value={from}
-          onChange={setFrom}
+          onChange={(nextFrom) => {
+            setFrom(nextFrom);
+            if (nextFrom && to && nextFrom > to) setTo("");
+          }}
         />
 
         <OmanDateTimePicker

@@ -4,8 +4,12 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 import { setUserActiveAction, updateUserAction } from "@/app/[locale]/(protected)/admin/actions";
+import { FieldError, fieldErrorId } from "@/components/field-error";
+import { userUpdateSchema } from "@/features/admin/schemas";
 import type { UserRole } from "@/features/admin/users";
+import { formDataToObject } from "@/lib/action-state";
 import { translateStatus, translateValidation } from "@/lib/i18n-helpers";
+import { useFormValidation } from "@/lib/use-form-validation";
 import { ConfirmDialog } from "./confirm-dialog";
 import { useToast } from "./toast";
 import { UserPermissionsGrid } from "./user-permissions-grid";
@@ -44,39 +48,44 @@ export function UserActions({
   const tCommon = useTranslations("common");
   const tStatus = useTranslations("status");
   const [editing, setEditing] = useState(false);
-  const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
   const [toggling, setToggling] = useState(false);
   const { show } = useToast();
   const router = useRouter();
+  const { fieldErrors, formError, clearField, resetErrors, setErrors, validate } =
+    useFormValidation();
 
   const submitEdit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setError("");
     const form = event.currentTarget;
-    const displayNameInput = form.elements.namedItem("displayName") as HTMLInputElement | null;
-    if (displayNameInput) {
-      displayNameInput.value = displayNameInput.value.trim();
-      if (!displayNameInput.value) {
-        setError(translateValidation(t, "Display name is required."));
-        displayNameInput.focus();
-        return;
-      }
-    }
     const formData = new FormData(form);
+    const raw = formDataToObject(formData, { arrays: ["branchIds", "permissions"] });
+    const check = validate(
+      userUpdateSchema,
+      {
+        ...raw,
+        branchIds: [...new Set((raw.branchIds as string[]) ?? [])],
+        permissions: [...new Set((raw.permissions as string[]) ?? [])],
+      },
+      "Enter valid user details.",
+      form,
+    );
+    if (!check.ok) return;
+    formData.set("displayName", check.data.displayName);
     startTransition(async () => {
       try {
         const result = await updateUserAction(user.id, formData);
         if (!result.ok) {
-          setError(translateValidation(t, result.message));
-          show(result.message, "error", `user-edit-${user.id}`);
+          setErrors(result.message, result.fieldErrors ?? {});
+          show(result.message, "error", `user-edit-${user.id}-${Date.now()}`);
           return;
         }
-        show(result.message, "success", `user-edit-${user.id}`);
+        show(result.message, "success", `user-edit-${user.id}-${Date.now()}`);
+        resetErrors();
         setEditing(false);
         router.refresh();
       } catch {
-        setError(translateValidation(t, "We could not update this user. Please try again."));
+        setErrors("We could not update this user. Please try again.");
       }
     });
   };
@@ -94,6 +103,7 @@ export function UserActions({
   };
 
   const selectedBranches = new Set(user.branchIds);
+  const showSummaryError = Boolean(formError && !Object.values(fieldErrors).includes(formError));
 
   return (
     <>
@@ -102,7 +112,7 @@ export function UserActions({
           <button
             type="button"
             onClick={() => {
-              setError("");
+              resetErrors();
               setEditing(true);
             }}
             className="min-h-10 rounded-lg px-2 text-sm font-medium text-[var(--accent)]"
@@ -164,6 +174,7 @@ export function UserActions({
           className="fixed inset-0 z-50 grid place-items-end bg-black/75 sm:place-items-center sm:p-4"
         >
           <form
+            noValidate
             onSubmit={submitEdit}
             onMouseDown={(event) => event.stopPropagation()}
             className="max-h-[calc(100dvh-.5rem)] w-full overflow-y-auto rounded-t-2xl border border-[var(--edge)] bg-[var(--raised)] text-start sm:max-h-[90vh] sm:max-w-2xl sm:rounded-2xl"
@@ -198,7 +209,19 @@ export function UserActions({
                     defaultValue={user.displayName}
                     required
                     maxLength={120}
+                    onChange={() => clearField("displayName")}
+                    aria-invalid={Boolean(fieldErrors.displayName)}
+                    aria-describedby={
+                      fieldErrors.displayName
+                        ? fieldErrorId(`usr-${user.id}`, "displayName")
+                        : undefined
+                    }
                     className="mt-2 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-black/20 px-3"
+                  />
+                  <FieldError
+                    id={fieldErrorId(`usr-${user.id}`, "displayName")}
+                    message={fieldErrors.displayName}
+                    className="mt-1 text-xs text-red-300"
                   />
                 </label>
                 <label className="block text-sm">
@@ -206,6 +229,11 @@ export function UserActions({
                   <select
                     name="role"
                     defaultValue={user.role}
+                    onChange={() => {
+                      clearField("role");
+                      clearField("branchIds");
+                    }}
+                    aria-invalid={Boolean(fieldErrors.role)}
                     className="mt-2 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-black/20 px-3"
                   >
                     {assignableRoles.map((role) => (
@@ -214,6 +242,11 @@ export function UserActions({
                       </option>
                     ))}
                   </select>
+                  <FieldError
+                    id={fieldErrorId(`usr-${user.id}`, "role")}
+                    message={fieldErrors.role}
+                    className="mt-1 text-xs text-red-300"
+                  />
                 </label>
               </div>
 
@@ -230,6 +263,7 @@ export function UserActions({
                         name="branchIds"
                         value={branch.id}
                         defaultChecked={selectedBranches.has(branch.id)}
+                        onChange={() => clearField("branchIds")}
                       />
                       <span className="truncate">
                         {branch.name} · <span className="font-mono text-xs">{branch.code}</span>
@@ -240,6 +274,11 @@ export function UserActions({
                     <p className="text-sm text-[var(--muted)]">{tAdmin("noActiveBranches")}</p>
                   )}
                 </div>
+                <FieldError
+                  id={fieldErrorId(`usr-${user.id}`, "branchIds")}
+                  message={fieldErrors.branchIds}
+                  className="mt-2 text-xs text-red-300"
+                />
               </fieldset>
 
               <UserPermissionsGrid
@@ -247,10 +286,15 @@ export function UserActions({
                 allowedPermissions={allowedPermissions}
                 maxHeightClass="max-h-64"
               />
+              <FieldError
+                id={fieldErrorId(`usr-${user.id}`, "permissions")}
+                message={fieldErrors.permissions}
+                className="mt-2 text-xs text-red-300"
+              />
 
-              {error && (
+              {showSummaryError && (
                 <p role="alert" className="mt-4 text-sm text-red-300">
-                  {error}
+                  {translateValidation(t, formError)}
                 </p>
               )}
             </div>

@@ -1,11 +1,12 @@
 import "server-only";
 import { and, eq, or, sql } from "drizzle-orm";
-import { z } from "zod";
 import { db } from "@/db/client";
 import { auditLogs, roles, userBranches, userRoles, userSignatures, users } from "@/db/schema";
 import { can, type Identity } from "@/lib/auth";
 import { validateEvidencePhoto } from "@/lib/image-file";
+import { isAllowedMediaType } from "@/lib/media-response";
 import { getPrivateCustomerDocument, putPrivateCustomerDocument } from "@/lib/r2";
+import { signatureUploadSchema } from "./schemas";
 export const canManageOtherSignatures = (actor: Identity) =>
   ["ADMIN", "SUPER_ADMIN"].includes(actor.role) &&
   can(actor, "settings", "update") &&
@@ -34,7 +35,7 @@ export async function signatureUsers(actor: Identity) {
                       sql`exists(select 1 from ${userBranches} where ${userBranches.userId}=${users.id} and ${userBranches.branchId} in (${branchList}))`,
                       sql`not exists(select 1 from ${userBranches} where ${userBranches.userId}=${users.id} and ${userBranches.branchId} not in (${branchList}))`,
                     )
-                  : undefined,
+                  : sql`false`,
               )
           : eq(users.id, actor.id),
       ),
@@ -46,7 +47,7 @@ export async function mayAccessSignature(actor: Identity, userId: string) {
   return (await signatureUsers(actor)).some((u) => u.id === userId);
 }
 export async function saveSignature(raw: unknown, file: File, actor: Identity) {
-  const input = z.object({ userId: z.uuid() }).parse(raw);
+  const input = signatureUploadSchema.parse(raw);
   if (!can(actor, "settings", "update") || !(await mayAccessSignature(actor, input.userId)))
     throw new Error("Signature user not found or access denied.");
   await validateEvidencePhoto(file);
@@ -91,6 +92,9 @@ export async function documentSignature(userId: string | null) {
     .from(userSignatures)
     .where(and(eq(userSignatures.userId, userId), eq(userSignatures.isCurrent, true)));
   if (!signature) return null;
+  if (!isAllowedMediaType(signature.contentType)) {
+    throw new Error("Signature image format is not permitted.");
+  }
   try {
     const object = await getPrivateCustomerDocument(signature.objectKey);
     if (!object.Body) throw new Error("Signature object has no image body.");

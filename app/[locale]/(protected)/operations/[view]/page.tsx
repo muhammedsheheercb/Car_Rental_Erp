@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, ilike, inArray, lt } from "drizzle-orm";
+import { and, asc, eq, gte, ilike, inArray, lt, sql } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { OperationsBoard, type OperationsRow } from "@/components/operations-board";
@@ -16,6 +16,13 @@ import {
 import { availableFleet } from "@/features/rentals/availability";
 import { omanDayBounds } from "@/features/rentals/operations-time";
 import { requirePagePermission } from "@/lib/auth";
+import { escapeLikePattern } from "@/lib/validation";
+
+const likeTerm = (raw?: string) => {
+  const cleaned = (raw ?? "").trim().slice(0, 120);
+  return cleaned ? `%${escapeLikePattern(cleaned)}%` : "";
+};
+
 export default async function OperationsPage({
   params,
   searchParams,
@@ -41,13 +48,16 @@ export default async function OperationsPage({
   const filters = await searchParams;
   const now = new Date();
   const { start, end } = omanDayBounds(now);
+  const regTerm = likeTerm(filters.registration);
+  const branchTerm = likeTerm(filters.branch);
+  const brandTerm = likeTerm(filters.brand);
+  const modelTerm = likeTerm(filters.model);
+  const userTerm = likeTerm(filters.user);
   const shared = [
-    filters.registration
-      ? ilike(vehicles.registrationNumber, `%${filters.registration}%`)
-      : undefined,
-    filters.branch ? ilike(branches.name, `%${filters.branch}%`) : undefined,
-    filters.brand ? ilike(vehicleBrands.name, `%${filters.brand}%`) : undefined,
-    filters.model ? ilike(vehicleModels.name, `%${filters.model}%`) : undefined,
+    regTerm ? ilike(vehicles.registrationNumber, regTerm) : undefined,
+    branchTerm ? ilike(branches.name, branchTerm) : undefined,
+    brandTerm ? ilike(vehicleBrands.name, brandTerm) : undefined,
+    modelTerm ? ilike(vehicleModels.name, modelTerm) : undefined,
   ];
   let rows: OperationsRow[];
   if (view === "available") {
@@ -67,7 +77,11 @@ export default async function OperationsPage({
       .where(
         and(
           availableFleet,
-          actor.role === "SUPER_ADMIN" ? undefined : inArray(vehicles.branchId, actor.branchIds),
+          actor.role === "SUPER_ADMIN"
+            ? undefined
+            : actor.branchIds.length
+              ? inArray(vehicles.branchId, actor.branchIds)
+              : sql`false`,
           ...shared,
         ),
       )
@@ -95,9 +109,13 @@ export default async function OperationsPage({
       .innerJoin(vehicleModels, eq(vehicleModels.id, vehicles.modelId))
       .where(
         and(
-          actor.role === "SUPER_ADMIN" ? undefined : inArray(rentals.branchId, actor.branchIds),
+          actor.role === "SUPER_ADMIN"
+            ? undefined
+            : actor.branchIds.length
+              ? inArray(rentals.branchId, actor.branchIds)
+              : sql`false`,
           ...shared,
-          filters.user ? ilike(users.displayName, `%${filters.user}%`) : undefined,
+          userTerm ? ilike(users.displayName, userTerm) : undefined,
           eq(rentals.status, view === "today-reserve" ? "RESERVED" : "ACTIVE"),
           view === "today-reserve"
             ? and(gte(rentals.startsAt, start), lt(rentals.startsAt, end))
@@ -105,6 +123,7 @@ export default async function OperationsPage({
           view === "today-arrival"
             ? and(gte(rentals.expectedReturnAt, start), lt(rentals.expectedReturnAt, end))
             : undefined,
+          view === "late-car" ? lt(rentals.expectedReturnAt, now) : undefined,
         ),
       )
       .orderBy(asc(view === "today-reserve" ? rentals.startsAt : rentals.expectedReturnAt));

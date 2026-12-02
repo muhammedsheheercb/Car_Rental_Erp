@@ -77,7 +77,7 @@ export default async function ReportsPage({
   ]);
   if (!can(actor, "reports", "read")) redirect(`/${locale}/forbidden`);
 
-  const requestedPage = Math.max(1, Number.parseInt(query.page ?? "1", 10) || 1);
+  const requestedPage = Math.min(100000, Math.max(1, Number.parseInt(query.page ?? "1", 10) || 1));
   const data = await loadReport(
     actor,
     locale,

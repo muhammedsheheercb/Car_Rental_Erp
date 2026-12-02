@@ -1,6 +1,5 @@
 import "server-only";
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { z } from "zod";
 import { db } from "@/db/client";
 import {
   auditLogs,
@@ -19,7 +18,14 @@ import {
 } from "@/db/schema";
 import { can, type Identity } from "@/lib/auth";
 import { assertPaymentAllowed, calculatePayback, refundApprovalCredit } from "./calculations";
-import { correctionSchema, financePaymentSchema, fineSchema, refundSchema } from "./validation";
+import {
+  correctionSchema,
+  financePaymentSchema,
+  fineSchema,
+  legalFineDeleteSchema,
+  legalFineEditSchema,
+  refundSchema,
+} from "./schemas";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 async function lock(tx: Tx, id: string, actor: Identity, action: string) {
@@ -42,13 +48,14 @@ export async function totals(tx: Tx | typeof db, id: string) {
     (n, p) => n + (p.direction === "RECEIPT" ? p.amountBaisa : -p.amountBaisa),
     0,
   );
+  const balance = Number(sum?.balance ?? 0);
   return {
-    balance: Number(sum.balance),
+    balance,
     netCollectedBaisa: Math.max(0, netCollectedBaisa),
     ...calculatePayback(
       approvals.reduce((n, a) => n + a.amountBaisa, 0),
       returned,
-      Number(sum.balance),
+      balance,
     ),
   };
 }
@@ -203,7 +210,10 @@ export async function approveRefund(raw: unknown, actor: Identity) {
       .select()
       .from(refundApprovals)
       .where(eq(refundApprovals.requestId, input.requestId));
-    if (existing) return;
+    if (existing) {
+      if (existing.rentalId !== r.id) throw new Error("Request already used.");
+      return;
+    }
     const s = await totals(tx, r.id);
     if (s.balance > 0)
       throw new Error("Refund cannot be approved while the booking still has an unpaid balance.");
@@ -320,7 +330,10 @@ export async function recordFine(raw: unknown, actor: Identity) {
       .select()
       .from(financeFines)
       .where(eq(financeFines.requestId, input.requestId));
-    if (existing) return existing;
+    if (existing) {
+      if (existing.rentalId !== r.id) throw new Error("Request already used.");
+      return existing;
+    }
     const segments = await tx
       .select()
       .from(rentalVehicleSwaps)
@@ -353,6 +366,7 @@ export async function recordFine(raw: unknown, actor: Identity) {
     const fineVehicleId = historical?.previousVehicleId ?? r.vehicleId;
     const [v] = await tx.select().from(vehicles).where(eq(vehicles.id, fineVehicleId));
     const [c] = await tx.select().from(customers).where(eq(customers.id, r.customerId));
+    if (!v || !c) throw new Error("Booking vehicle or customer not found.");
     const snapshot = {
       bookingNumber: r.agreementNumber,
       outDateTime: r.startsAt.toISOString(),
@@ -434,34 +448,32 @@ export async function recordFine(raw: unknown, actor: Identity) {
   });
 }
 export async function changeLegalFine(raw: Record<string, unknown>, actor: Identity) {
-  const parsedId = z.string().uuid().safeParse(raw.fineId);
-  if (!parsedId.success) throw new Error("Legal fine not found or access denied.");
-  const id = parsedId.data;
+  if (raw.operation !== "edit" && raw.operation !== "delete") {
+    throw new Error("Unknown operation.");
+  }
+  const deleting = raw.operation === "delete";
+  const parsed = deleting ? legalFineDeleteSchema.parse(raw) : legalFineEditSchema.parse(raw);
+  const id = parsed.fineId;
   return db.transaction(async (tx) => {
     const [f] = await tx.select().from(financeFines).where(eq(financeFines.id, id)).for("update");
-    const deleting = raw.operation === "delete";
     if (
       f?.kind !== "LEGAL" ||
       f.isDeleted ||
       !can(actor, "finance", deleting ? "delete" : "update", f.branchId)
     )
       throw new Error("Legal fine not found or access denied.");
-    const reason = String(raw.reason ?? "").trim();
-    if (!reason || reason.length > 1000)
-      throw new Error("A correction/deletion reason is required.");
-    const input = deleting
-      ? null
-      : fineSchema.parse({ ...raw, kind: "LEGAL", rentalId: f.rentalId, requestId: f.requestId });
+    const reason = parsed.reason;
+    const editInput = deleting ? null : (parsed as ReturnType<typeof legalFineEditSchema.parse>);
     const [updated] = await tx
       .update(financeFines)
       .set(
-        input
+        editInput
           ? {
-              dateFrom: input.dateFrom,
-              dateTo: input.dateTo,
-              amountBaisa: input.amount,
-              details: input.details,
-              remarks: input.remarks,
+              dateFrom: editInput.dateFrom,
+              dateTo: editInput.dateTo,
+              amountBaisa: editInput.amount,
+              details: editInput.details,
+              remarks: editInput.remarks,
               updatedAt: new Date(),
             }
           : { isDeleted: true, updatedAt: new Date() },

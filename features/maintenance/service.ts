@@ -1,6 +1,5 @@
 import "server-only";
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
-import { z } from "zod";
 import { db } from "@/db/client";
 import {
   auditLogs,
@@ -16,33 +15,10 @@ import {
   vehicleServices,
   vehicles,
 } from "@/db/schema";
-import { parseOMR } from "@/features/finance/calculations";
-import { parseOmanDateTime } from "@/features/rentals/booking-calculations";
 import { can, type Identity } from "@/lib/auth";
+import { omanTodayIso } from "@/lib/validation-primitives";
+import { serviceCreateSchema, serviceUpdateSchema } from "./schemas";
 
-const km = z.coerce.number().int().min(0).max(2147483647);
-const optionalUUID = z.preprocess(
-  (value) => (value === "" ? undefined : value),
-  z.uuid().optional(),
-);
-const schema = z.object({
-  vehicleId: z.uuid(),
-  requestId: z.uuid(),
-  rentalId: optionalUUID,
-  staffId: z.uuid(),
-  serviceBy: z.enum(["COMPANY", "CUSTOMER"]),
-  type: z.enum(["ENGINE", "GEAR_OIL", "OTHER"]),
-  status: z.enum(["SCHEDULED", "IN_PROGRESS", "COMPLETED"]),
-  outAt: z.string().transform(parseOmanDateTime),
-  completedAt: z.string().optional(),
-  kmReading: km,
-  serviceOdometerKm: km,
-  cost: z.string().transform(parseOMR),
-  paymentMode: z.enum(["CASH", "CARD", "BANK_TRANSFER"]),
-  dueDate: z.string().optional(),
-  dueOdometerKm: z.preprocess((v) => (v === "" ? undefined : v), km.optional()),
-  remarks: z.string().trim().min(1).max(2000),
-});
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 async function blockCheck(tx: Tx, vehicleId: string, serviceId?: string) {
   const [rental] = await tx
@@ -120,7 +96,7 @@ async function complete(
     });
 }
 export async function createService(raw: unknown, actor: Identity) {
-  const input = schema.parse(raw);
+  const input = serviceCreateSchema.parse(raw);
   return db.transaction(async (tx) => {
     const [v] = await tx
       .select()
@@ -141,7 +117,11 @@ export async function createService(raw: unknown, actor: Identity) {
       throw new Error(
         "Service out time cannot be in the future. Use Due Date to schedule future work.",
       );
-    if (input.serviceOdometerKm < input.kmReading || input.kmReading < v.currentOdometerKm)
+    const completionKm =
+      input.status === "COMPLETED" ? (input.serviceOdometerKm ?? input.kmReading) : undefined;
+    if (input.kmReading < v.currentOdometerKm)
+      throw new Error("KM reading cannot move the vehicle odometer backwards.");
+    if (completionKm !== undefined && completionKm < input.kmReading)
       throw new Error("Service odometer readings cannot move backwards.");
     const [staff] = await tx
       .select({ id: users.id })
@@ -171,27 +151,31 @@ export async function createService(raw: unknown, actor: Identity) {
       throw new Error("Customer booking must match this vehicle and its occupied rental period.");
     if (input.serviceBy === "CUSTOMER" && (!r || input.status !== "COMPLETED"))
       throw new Error("Service By Customer requires an occupied booking and a completed service.");
-    if (input.status !== "COMPLETED" && input.cost)
+    if (input.status !== "COMPLETED" && input.cost && input.cost > 0)
       throw new Error("Record the actual expense when service is completed.");
     if (
       input.serviceBy === "COMPANY" &&
       (input.status === "IN_PROGRESS" || input.status === "COMPLETED")
     )
       await blockCheck(tx, v.id);
-    if (input.status === "SCHEDULED" && !input.dueDate && !input.dueOdometerKm)
-      throw new Error("Scheduled service requires a due date or due KM.");
-    const dueDate = input.dueDate ? parseOmanDateTime(`${input.dueDate}T00:00`) : undefined;
+    if (input.status === "SCHEDULED") {
+      if (!input.dueDate && input.dueOdometerKm === undefined)
+        throw new Error("Scheduled service requires a due date or due KM.");
+      if (input.dueDate && input.dueDate < omanTodayIso())
+        throw new Error("Scheduled due date cannot be in the past.");
+      if (
+        input.dueOdometerKm !== undefined &&
+        input.dueOdometerKm < Math.max(v.currentOdometerKm, input.kmReading)
+      )
+        throw new Error("Scheduled due KM cannot be below the current odometer reading.");
+    }
     const [c] = r ? await tx.select().from(customers).where(eq(customers.id, r.customerId)) : [];
     const [brand] = await tx
       .select({ name: vehicleBrands.name })
       .from(vehicleBrands)
       .where(eq(vehicleBrands.id, v.brandId));
-    const at =
-      input.status === "COMPLETED"
-        ? input.completedAt
-          ? parseOmanDateTime(input.completedAt)
-          : input.outAt
-        : null;
+    const at = input.status === "COMPLETED" ? (input.completedAt ?? input.outAt) : null;
+    const costBaisa = input.status === "COMPLETED" ? (input.cost ?? 0) : 0;
     const [record] = await tx
       .insert(vehicleServices)
       .values({
@@ -206,12 +190,12 @@ export async function createService(raw: unknown, actor: Identity) {
         type: input.type,
         outAt: input.outAt,
         kmReading: input.kmReading,
-        serviceOdometerKm: input.status === "COMPLETED" ? input.serviceOdometerKm : null,
+        serviceOdometerKm: completionKm ?? null,
         completedAt: at,
-        costBaisa: input.status === "COMPLETED" ? input.cost : 0,
+        costBaisa,
         paymentMode: input.paymentMode,
-        dueDate: dueDate ? input.dueDate : null,
-        dueOdometerKm: input.dueOdometerKm,
+        dueDate: input.status === "SCHEDULED" ? (input.dueDate ?? null) : null,
+        dueOdometerKm: input.status === "SCHEDULED" ? (input.dueOdometerKm ?? null) : null,
         note: input.remarks,
         snapshot: {
           vehicle: v.vehicleNumber,
@@ -225,17 +209,8 @@ export async function createService(raw: unknown, actor: Identity) {
         createdBy: actor.id,
       })
       .returning();
-    if (at)
-      await complete(
-        tx,
-        record,
-        v,
-        actor,
-        input.serviceOdometerKm,
-        at,
-        input.cost,
-        input.paymentMode,
-      );
+    if (at && completionKm !== undefined)
+      await complete(tx, record, v, actor, completionKm, at, costBaisa, input.paymentMode);
     await tx
       .insert(serviceHistory)
       .values({ serviceId: record.id, action: "CREATED", snapshot: record, actorId: actor.id });
@@ -250,24 +225,14 @@ export async function createService(raw: unknown, actor: Identity) {
         registrationNumber: v.registrationNumber,
         serviceType: input.type,
         status: input.status,
-        costBaisa: input.status === "COMPLETED" ? input.cost : 0,
+        costBaisa,
       },
     });
     return record;
   });
 }
 export async function changeService(raw: unknown, actor: Identity) {
-  const input = z
-    .object({
-      serviceId: z.uuid(),
-      status: z.enum(["IN_PROGRESS", "COMPLETED", "CANCELLED"]),
-      serviceOdometerKm: km,
-      completedAt: z.string(),
-      cost: z.string().transform(parseOMR),
-      paymentMode: z.enum(["CASH", "CARD", "BANK_TRANSFER"]),
-      remarks: z.string().trim().min(1).max(2000),
-    })
-    .parse(raw);
+  const input = serviceUpdateSchema.parse(raw);
   return db.transaction(async (tx) => {
     const [candidate] = await tx
       .select()
@@ -295,17 +260,28 @@ export async function changeService(raw: unknown, actor: Identity) {
       (input.status === "IN_PROGRESS" || input.status === "COMPLETED")
     )
       await blockCheck(tx, v.id, s.id);
-    const at = input.status === "COMPLETED" ? parseOmanDateTime(input.completedAt) : null;
-    if (at)
-      await complete(tx, s, v, actor, input.serviceOdometerKm, at, input.cost, input.paymentMode);
+    const isCompleted = input.status === "COMPLETED";
+    const completionAt = isCompleted ? (input.completedAt ?? null) : null;
+    const completionKm = isCompleted ? input.serviceOdometerKm : undefined;
+    const completionCost = isCompleted ? input.cost : undefined;
+    const completionMode = isCompleted ? input.paymentMode : undefined;
+    if (
+      completionAt &&
+      completionKm !== undefined &&
+      completionCost !== undefined &&
+      completionMode
+    ) {
+      await complete(tx, s, v, actor, completionKm, completionAt, completionCost, completionMode);
+    }
     const [updated] = await tx
       .update(vehicleServices)
       .set({
         status: input.status,
-        completedAt: at,
-        serviceOdometerKm: at ? input.serviceOdometerKm : s.serviceOdometerKm,
-        costBaisa: at ? input.cost : s.costBaisa,
-        paymentMode: at ? input.paymentMode : s.paymentMode,
+        completedAt: completionAt,
+        serviceOdometerKm:
+          completionAt && completionKm !== undefined ? completionKm : s.serviceOdometerKm,
+        costBaisa: completionAt && completionCost !== undefined ? completionCost : s.costBaisa,
+        paymentMode: completionAt && completionMode ? completionMode : s.paymentMode,
         updatedAt: new Date(),
       })
       .where(eq(vehicleServices.id, s.id))

@@ -1,22 +1,32 @@
 "use client";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { formatBranchBaseCode } from "@/lib/validation";
+
 export function BranchCodePreview() {
   const tAdmin = useTranslations("admin");
   const [name, setName] = useState("");
-  const code =
-    name
-      .trim()
-      .toLocaleUpperCase()
-      .replace(/[^A-Z0-9]+/g, "-")
-      .replace(/^-|-$/g, "")
-      .slice(0, 16) || "BRANCH";
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const form = inputRef.current?.form;
+    if (!form) return;
+    const onReset = () => setName("");
+    form.addEventListener("reset", onReset);
+    return () => form.removeEventListener("reset", onReset);
+  }, []);
+
+  const code = formatBranchBaseCode(name);
+
   return (
     <>
       <label className="mt-4 block text-sm">
         {tAdmin("branchName")}
         <input
+          ref={inputRef}
           required
+          minLength={2}
+          maxLength={120}
           name="name"
           value={name}
           onChange={(event) => setName(event.target.value)}
