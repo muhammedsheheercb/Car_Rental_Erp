@@ -73,8 +73,7 @@ describe("Search debounce utilities and stale URL sync guard", () => {
   });
 
   it("verifies all 7 debounced search components use the shared hook and SignatureForm uses rAF", () => {
-    const debouncedFiles = [
-      "components/fleet-controls.tsx",
+    const standardDebouncedFiles = [
       "components/bookings-controls.tsx",
       "components/master-search.tsx",
       "components/blacklist-controls.tsx",
@@ -82,7 +81,7 @@ describe("Search debounce utilities and stale URL sync guard", () => {
       "components/ledger-controls.tsx",
       "components/operational-filters.tsx",
     ];
-    for (const file of debouncedFiles) {
+    for (const file of standardDebouncedFiles) {
       const source = readFileSync(file, "utf8");
       expect(source).toContain("useDebouncedCallback");
       expect(source).toContain("SEARCH_DEBOUNCE_MS");
@@ -90,6 +89,12 @@ describe("Search debounce utilities and stale URL sync guard", () => {
 
     const bookingsSource = readFileSync("components/bookings-controls.tsx", "utf8");
     expect(bookingsSource).toContain("q: queryRef.current");
+
+    const fleetSource = readFileSync("components/fleet-controls.tsx", "utf8");
+    expect(fleetSource).toContain("useDebouncedCallback");
+    expect(fleetSource).toContain("FLEET_SEARCH_DEBOUNCE_MS = 500");
+    expect(fleetSource).toContain("activeParamsRef");
+    expect(fleetSource).toContain("canonicalQuery");
 
     const settingsSource = readFileSync("components/settings-forms.tsx", "utf8");
     expect(settingsSource).toContain("requestAnimationFrame");

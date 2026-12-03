@@ -5,7 +5,6 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import {
   createUrlSyncGuard,
   hasSearchParamChanges,
-  SEARCH_DEBOUNCE_MS,
   useDebouncedCallback,
 } from "@/lib/use-debounced-callback";
 
@@ -13,7 +12,13 @@ type Option = { id: string; name: string };
 type ModelOption = Option & { brandId: string };
 type BranchOption = Option & { code: string };
 
-const fleetSyncKey = (qValue: string, regValue: string) => `${qValue.trim()}\0${regValue.trim()}`;
+const FLEET_SEARCH_DEBOUNCE_MS = 500;
+
+function canonicalQuery(searchParams: URLSearchParams): string {
+  const sorted = new URLSearchParams(searchParams.toString());
+  sorted.sort();
+  return sorted.toString();
+}
 
 export function FleetControls({
   total,
@@ -38,6 +43,7 @@ export function FleetControls({
   const [registration, setRegistration] = useState(params.get("registration") ?? "");
   const queryRef = useRef(query);
   const regRef = useRef(registration);
+  const activeParamsRef = useRef(new URLSearchParams(params.toString()));
   const [syncGuard] = useState(createUrlSyncGuard);
 
   const filter = params.get("filter") ?? "all";
@@ -65,22 +71,28 @@ export function FleetControls({
   }, [brand, brands, models]);
 
   const commitParams = (updates: Record<string, string>, preserveInputs = true) => {
+    const base = activeParamsRef.current;
     const merged: Record<string, string> = preserveInputs
       ? { q: queryRef.current, registration: regRef.current, ...updates }
       : updates;
-    if (!hasSearchParamChanges(params, merged, { filter: "all" })) return;
-    const next = new URLSearchParams(params.toString());
+    if (!hasSearchParamChanges(base, merged, { filter: "all" })) return;
+    const next = new URLSearchParams(base.toString());
     for (const [key, value] of Object.entries(merged)) {
       const trimmed = value.trim();
       if (trimmed && !(key === "filter" && trimmed === "all")) next.set(key, trimmed);
       else next.delete(key);
     }
     next.delete("page");
-    syncGuard.markDispatched(fleetSyncKey(next.get("q") ?? "", next.get("registration") ?? ""));
-    start(() => router.replace(`${pathname}${next.size ? `?${next}` : ""}`));
+    activeParamsRef.current = next;
+    syncGuard.markDispatched(canonicalQuery(next));
+    start(() =>
+      router.replace(`${pathname}${next.size ? `?${next}` : ""}`, {
+        scroll: false,
+      }),
+    );
   };
 
-  const debouncedSearch = useDebouncedCallback(() => commitParams({}), SEARCH_DEBOUNCE_MS);
+  const debouncedSearch = useDebouncedCallback(() => commitParams({}), FLEET_SEARCH_DEBOUNCE_MS);
 
   const updateParams = (updates: Record<string, string>, preserveInputs = true) => {
     debouncedSearch.cancel();
@@ -88,11 +100,13 @@ export function FleetControls({
   };
 
   useEffect(() => {
-    const nextQ = params.get("q") ?? "";
-    const nextReg = params.get("registration") ?? "";
-    if (!syncGuard.shouldSyncFromUrl(fleetSyncKey(nextQ, nextReg), debouncedSearch.isPending())) {
+    const urlParams = new URLSearchParams(params.toString());
+    if (!syncGuard.shouldSyncFromUrl(canonicalQuery(urlParams), debouncedSearch.isPending())) {
       return;
     }
+    activeParamsRef.current = urlParams;
+    const nextQ = urlParams.get("q") ?? "";
+    const nextReg = urlParams.get("registration") ?? "";
     setQuery(nextQ);
     setRegistration(nextReg);
     queryRef.current = nextQ;
