@@ -2,10 +2,18 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import {
+  createUrlSyncGuard,
+  hasSearchParamChanges,
+  SEARCH_DEBOUNCE_MS,
+  useDebouncedCallback,
+} from "@/lib/use-debounced-callback";
 
 type Option = { id: string; name: string };
 type ModelOption = Option & { brandId: string };
 type BranchOption = Option & { code: string };
+
+const fleetSyncKey = (qValue: string, regValue: string) => `${qValue.trim()}\0${regValue.trim()}`;
 
 export function FleetControls({
   total,
@@ -30,8 +38,7 @@ export function FleetControls({
   const [registration, setRegistration] = useState(params.get("registration") ?? "");
   const queryRef = useRef(query);
   const regRef = useRef(registration);
-  const qTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const regTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [syncGuard] = useState(createUrlSyncGuard);
 
   const filter = params.get("filter") ?? "all";
   const branch = params.get("branch") ?? "";
@@ -57,48 +64,40 @@ export function FleetControls({
     return matchedBrand ? models.filter((m) => m.brandId === matchedBrand.id) : models;
   }, [brand, brands, models]);
 
-  const clearPendingTimers = () => {
-    if (qTimer.current) {
-      clearTimeout(qTimer.current);
-      qTimer.current = null;
-    }
-    if (regTimer.current) {
-      clearTimeout(regTimer.current);
-      regTimer.current = null;
-    }
-  };
-
-  const updateParams = (updates: Record<string, string>, preserveInputs = true) => {
-    clearPendingTimers();
-    const next = new URLSearchParams(params.toString());
+  const commitParams = (updates: Record<string, string>, preserveInputs = true) => {
     const merged: Record<string, string> = preserveInputs
       ? { q: queryRef.current, registration: regRef.current, ...updates }
       : updates;
+    if (!hasSearchParamChanges(params, merged, { filter: "all" })) return;
+    const next = new URLSearchParams(params.toString());
     for (const [key, value] of Object.entries(merged)) {
       const trimmed = value.trim();
       if (trimmed && !(key === "filter" && trimmed === "all")) next.set(key, trimmed);
       else next.delete(key);
     }
     next.delete("page");
+    syncGuard.markDispatched(fleetSyncKey(next.get("q") ?? "", next.get("registration") ?? ""));
     start(() => router.replace(`${pathname}${next.size ? `?${next}` : ""}`));
+  };
+
+  const debouncedSearch = useDebouncedCallback(() => commitParams({}), SEARCH_DEBOUNCE_MS);
+
+  const updateParams = (updates: Record<string, string>, preserveInputs = true) => {
+    debouncedSearch.cancel();
+    commitParams(updates, preserveInputs);
   };
 
   useEffect(() => {
     const nextQ = params.get("q") ?? "";
     const nextReg = params.get("registration") ?? "";
+    if (!syncGuard.shouldSyncFromUrl(fleetSyncKey(nextQ, nextReg), debouncedSearch.isPending())) {
+      return;
+    }
     setQuery(nextQ);
     setRegistration(nextReg);
     queryRef.current = nextQ;
     regRef.current = nextReg;
-  }, [params]);
-
-  useEffect(
-    () => () => {
-      if (qTimer.current) clearTimeout(qTimer.current);
-      if (regTimer.current) clearTimeout(regTimer.current);
-    },
-    [],
-  );
+  }, [debouncedSearch, params, syncGuard]);
 
   const hasAnyFilter = Boolean(
     query || registration || branch || brand || model || filter !== "all",
@@ -116,8 +115,7 @@ export function FleetControls({
               const value = event.target.value;
               setQuery(value);
               queryRef.current = value;
-              if (qTimer.current) clearTimeout(qTimer.current);
-              qTimer.current = setTimeout(() => updateParams({ q: value }), 300);
+              debouncedSearch.run();
             }}
             placeholder={tFleet("searchPlaceholder")}
             className="mt-1 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-[var(--surface)] px-3 text-sm text-[var(--ink)]"
@@ -133,8 +131,7 @@ export function FleetControls({
               const value = event.target.value;
               setRegistration(value);
               regRef.current = value;
-              if (regTimer.current) clearTimeout(regTimer.current);
-              regTimer.current = setTimeout(() => updateParams({ registration: value }), 300);
+              debouncedSearch.run();
             }}
             placeholder={tFleet("regPlaceholder")}
             className="mt-1 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-[var(--surface)] px-3 text-sm text-[var(--ink)]"
@@ -206,7 +203,7 @@ export function FleetControls({
           <button
             type="button"
             onClick={() => {
-              clearPendingTimers();
+              debouncedSearch.cancel();
               setQuery("");
               setRegistration("");
               queryRef.current = "";

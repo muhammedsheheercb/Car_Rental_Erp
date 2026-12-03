@@ -1,7 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import {
   blacklistCustomerAction,
   searchCustomersAction,
@@ -9,6 +9,7 @@ import {
 import { FieldError, fieldErrorId } from "@/components/field-error";
 import { blacklistCreateSchema } from "@/features/customers/schemas";
 import { translateValidation } from "@/lib/i18n-helpers";
+import { SEARCH_DEBOUNCE_MS, useDebouncedCallback } from "@/lib/use-debounced-callback";
 import { useFormValidation } from "@/lib/use-form-validation";
 import { CalendarInput } from "./calendar-input";
 import { useToast } from "./toast";
@@ -32,48 +33,55 @@ export function BlacklistPicker() {
   const [endsAt, setEndsAt] = useState("");
   const [searching, setSearching] = useState(false);
   const [saving, startSave] = useTransition();
-  const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const searchSeqRef = useRef(0);
+  const lastCompletedQueryRef = useRef("");
   const { show } = useToast();
   const router = useRouter();
   const { fieldErrors, formError, clearField, resetErrors, setErrors, validate } =
     useFormValidation();
 
-  useEffect(
-    () => () => {
-      if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
-    },
-    [],
-  );
+  const debouncedLookup = useDebouncedCallback(async (trimmed: string, seq: number) => {
+    try {
+      const result = await searchCustomersAction(trimmed);
+      if (searchSeqRef.current === seq) {
+        lastCompletedQueryRef.current = trimmed;
+        setRows(result);
+      }
+    } catch {
+      if (searchSeqRef.current === seq) {
+        lastCompletedQueryRef.current = "";
+        setRows([]);
+        setErrors("Could not search customers. Please retry.");
+      }
+    } finally {
+      if (searchSeqRef.current === seq) setSearching(false);
+    }
+  }, SEARCH_DEBOUNCE_MS);
 
   const search = (value: string) => {
     setQ(value);
-    if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
-    const seq = ++searchSeqRef.current;
-    if (!value.trim()) {
+    debouncedLookup.cancel();
+    const trimmed = value.trim();
+    if (!trimmed) {
+      searchSeqRef.current += 1;
+      lastCompletedQueryRef.current = "";
       setRows([]);
       setSearching(false);
       return;
     }
+    if (trimmed === lastCompletedQueryRef.current) {
+      setSearching(false);
+      return;
+    }
+    const seq = ++searchSeqRef.current;
     setSearching(true);
-    searchTimerRef.current = setTimeout(async () => {
-      try {
-        const result = await searchCustomersAction(value);
-        if (searchSeqRef.current === seq) setRows(result);
-      } catch {
-        if (searchSeqRef.current === seq) {
-          setRows([]);
-          setErrors("Could not search customers. Please retry.");
-        }
-      } finally {
-        if (searchSeqRef.current === seq) setSearching(false);
-      }
-    }, 300);
+    debouncedLookup.run(trimmed, seq);
   };
 
   const reset = () => {
-    if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+    debouncedLookup.cancel();
     searchSeqRef.current += 1;
+    lastCompletedQueryRef.current = "";
     setQ("");
     setRows([]);
     setSearching(false);
@@ -197,6 +205,7 @@ export function BlacklistPicker() {
                   onClick={() => {
                     setSelected(row);
                     setRows([]);
+                    lastCompletedQueryRef.current = "";
                     clearField("customerId");
                   }}
                   className="block w-full border-b border-[var(--edge)] bg-black/15 p-2.5 text-start text-sm hover:bg-white/10"

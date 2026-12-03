@@ -2,7 +2,13 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
+import {
+  createUrlSyncGuard,
+  hasSearchParamChanges,
+  SEARCH_DEBOUNCE_MS,
+  useDebouncedCallback,
+} from "@/lib/use-debounced-callback";
 
 export function MasterSearch({
   initialValue,
@@ -14,45 +20,58 @@ export function MasterSearch({
   const tCommon = useTranslations("common");
   const tMaster = useTranslations("fleet.master");
   const [value, setValue] = useState(initialValue);
+  const [syncGuard] = useState(createUrlSyncGuard);
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [pending, start] = useTransition();
-  function update(next: string) {
-    setValue(next);
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      const params = new URLSearchParams(searchParams);
-      if (next.trim()) params.set("q", next.trim());
-      else params.delete("q");
-      params.delete("page");
-      start(() => router.replace(`${pathname}${params.size ? `?${params}` : ""}`));
-    }, 280);
+
+  function commitSearch(next: string) {
+    if (!hasSearchParamChanges(searchParams, { q: next })) return;
+    const params = new URLSearchParams(searchParams.toString());
+    const trimmed = next.trim();
+    if (trimmed) params.set("q", trimmed);
+    else params.delete("q");
+    params.delete("page");
+    syncGuard.markDispatched(trimmed);
+    start(() => router.replace(`${pathname}${params.size ? `?${params}` : ""}`));
   }
-  useEffect(() => {
-    setValue(initialValue);
-  }, [initialValue]);
-  useEffect(
-    () => () => {
-      if (timer.current) clearTimeout(timer.current);
-    },
-    [],
+
+  const debouncedSearch = useDebouncedCallback(
+    (next: string) => commitSearch(next),
+    SEARCH_DEBOUNCE_MS,
   );
+
+  function handleChange(next: string) {
+    setValue(next);
+    debouncedSearch.run(next);
+  }
+
+  function handleClear() {
+    debouncedSearch.cancel();
+    setValue("");
+    commitSearch("");
+  }
+
+  useEffect(() => {
+    if (!syncGuard.shouldSyncFromUrl(initialValue.trim(), debouncedSearch.isPending())) return;
+    setValue(initialValue);
+  }, [debouncedSearch, initialValue, syncGuard]);
+
   return (
     <div className="flex w-full min-w-0 max-w-xl flex-col gap-2 min-[360px]:flex-row">
       <input
         value={value}
         maxLength={120}
         aria-label={placeholder ?? tMaster("searchPlaceholder")}
-        onChange={(event) => update(event.target.value)}
+        onChange={(event) => handleChange(event.target.value)}
         placeholder={placeholder ?? tMaster("searchPlaceholder")}
         className="min-h-11 min-w-0 flex-1 rounded-lg border border-[var(--edge)] bg-[var(--surface)] px-3"
       />
       {value && (
         <button
           type="button"
-          onClick={() => update("")}
+          onClick={handleClear}
           className="min-h-11 shrink-0 rounded-lg border border-[var(--edge)] px-4"
         >
           {tCommon("clear")}

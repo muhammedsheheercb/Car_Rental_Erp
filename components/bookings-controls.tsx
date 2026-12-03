@@ -4,6 +4,12 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { translateStatus } from "@/lib/i18n-helpers";
+import {
+  createUrlSyncGuard,
+  hasSearchParamChanges,
+  SEARCH_DEBOUNCE_MS,
+  useDebouncedCallback,
+} from "@/lib/use-debounced-callback";
 
 type BranchOption = { id: string; name: string; code: string };
 
@@ -18,38 +24,43 @@ export function BookingsControls({ total, branches }: { total: number; branches:
   const router = useRouter();
   const [pending, start] = useTransition();
   const [query, setQuery] = useState(params.get("q") ?? "");
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const queryRef = useRef(query);
+  const [syncGuard] = useState(createUrlSyncGuard);
 
   const status = params.get("status") ?? "";
   const branch = params.get("branch") ?? "";
   const from = params.get("from") ?? "";
   const to = params.get("to") ?? "";
 
-  const updateParams = (updates: Record<string, string>) => {
-    if (timer.current) {
-      clearTimeout(timer.current);
-      timer.current = null;
-    }
+  const commitParams = (updates: Record<string, string>, preserveQuery = true) => {
+    const merged: Record<string, string> = preserveQuery
+      ? { q: queryRef.current, ...updates }
+      : updates;
+    if (!hasSearchParamChanges(params, merged)) return;
     const next = new URLSearchParams(params.toString());
-    for (const [key, value] of Object.entries(updates)) {
+    for (const [key, value] of Object.entries(merged)) {
       const trimmed = value.trim();
       if (trimmed) next.set(key, trimmed);
       else next.delete(key);
     }
     next.delete("page");
+    syncGuard.markDispatched((next.get("q") ?? "").trim());
     start(() => router.replace(`${pathname}${next.size ? `?${next}` : ""}`));
   };
 
-  useEffect(() => {
-    setQuery(params.get("q") ?? "");
-  }, [params]);
+  const debouncedSearch = useDebouncedCallback(() => commitParams({}), SEARCH_DEBOUNCE_MS);
 
-  useEffect(
-    () => () => {
-      if (timer.current) clearTimeout(timer.current);
-    },
-    [],
-  );
+  const updateParams = (updates: Record<string, string>, preserveQuery = true) => {
+    debouncedSearch.cancel();
+    commitParams(updates, preserveQuery);
+  };
+
+  useEffect(() => {
+    const nextQ = params.get("q") ?? "";
+    if (!syncGuard.shouldSyncFromUrl(nextQ.trim(), debouncedSearch.isPending())) return;
+    setQuery(nextQ);
+    queryRef.current = nextQ;
+  }, [debouncedSearch, params, syncGuard]);
 
   const hasFilters = Boolean(query || status || branch || from || to);
 
@@ -64,8 +75,8 @@ export function BookingsControls({ total, branches }: { total: number; branches:
             onChange={(event) => {
               const value = event.target.value;
               setQuery(value);
-              if (timer.current) clearTimeout(timer.current);
-              timer.current = setTimeout(() => updateParams({ q: value }), 300);
+              queryRef.current = value;
+              debouncedSearch.run();
             }}
             placeholder={tRentals("searchBookingsPlaceholder")}
             className="mt-1 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-[var(--raised)] px-3 text-sm text-[var(--ink)]"
@@ -134,9 +145,10 @@ export function BookingsControls({ total, branches }: { total: number; branches:
           <button
             type="button"
             onClick={() => {
-              if (timer.current) clearTimeout(timer.current);
+              debouncedSearch.cancel();
               setQuery("");
-              updateParams({ q: "", status: "", branch: "", from: "", to: "" });
+              queryRef.current = "";
+              updateParams({ q: "", status: "", branch: "", from: "", to: "" }, false);
             }}
             className="min-h-9 px-2 text-sm text-[var(--accent)]"
           >

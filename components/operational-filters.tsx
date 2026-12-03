@@ -3,6 +3,12 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState, useTransition } from "react";
+import {
+  createUrlSyncGuard,
+  hasSearchParamChanges,
+  SEARCH_DEBOUNCE_MS,
+  useDebouncedCallback,
+} from "@/lib/use-debounced-callback";
 
 const fields = [
   ["registration", "registrationNumber"],
@@ -11,6 +17,9 @@ const fields = [
   ["brand", "brand"],
   ["model", "model"],
 ] as const;
+
+const operationalSyncKey = (map: Record<string, string>) =>
+  fields.map(([name]) => (map[name] ?? "").trim()).join("\0");
 
 export function OperationalFilters({ direction = "down" }: { direction?: "down" | "up" }) {
   const tNav = useTranslations("nav");
@@ -22,19 +31,44 @@ export function OperationalFilters({ direction = "down" }: { direction?: "down" 
   const [pending, startTransition] = useTransition();
   const [open, setOpen] = useState(false);
   const [values, setValues] = useState<Record<string, string>>({});
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const valuesRef = useRef<Record<string, string>>({});
+  const [syncGuard] = useState(createUrlSyncGuard);
   const containerRef = useRef<HTMLDetailsElement>(null);
-  useEffect(
-    () =>
-      setValues(Object.fromEntries(fields.map(([name]) => [name, searchParams.get(name) ?? ""]))),
-    [searchParams],
+
+  const commitApply = (next: Record<string, string>) => {
+    const normalizedUpdates = Object.fromEntries(fields.map(([name]) => [name, next[name] ?? ""]));
+    if (!hasSearchParamChanges(searchParams, normalizedUpdates)) return;
+    const params = new URLSearchParams(searchParams.toString());
+    for (const [name] of fields)
+      normalizedUpdates[name]?.trim()
+        ? params.set(name, normalizedUpdates[name].trim())
+        : params.delete(name);
+    params.delete("page");
+    syncGuard.markDispatched(operationalSyncKey(normalizedUpdates));
+    startTransition(() => router.replace(`${pathname}${params.size ? `?${params}` : ""}`));
+  };
+
+  const debouncedApply = useDebouncedCallback(
+    (next: Record<string, string>) => commitApply(next),
+    SEARCH_DEBOUNCE_MS,
   );
-  useEffect(
-    () => () => {
-      if (timer.current) clearTimeout(timer.current);
-    },
-    [],
-  );
+
+  const apply = (next: Record<string, string>) => {
+    debouncedApply.cancel();
+    commitApply(next);
+  };
+
+  useEffect(() => {
+    const fromUrl = Object.fromEntries(
+      fields.map(([name]) => [name, searchParams.get(name) ?? ""]),
+    );
+    if (!syncGuard.shouldSyncFromUrl(operationalSyncKey(fromUrl), debouncedApply.isPending())) {
+      return;
+    }
+    setValues(fromUrl);
+    valuesRef.current = fromUrl;
+  }, [debouncedApply, searchParams, syncGuard]);
+
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (event: MouseEvent) => {
@@ -52,17 +86,7 @@ export function OperationalFilters({ direction = "down" }: { direction?: "down" 
       document.removeEventListener("keydown", onKeyDown);
     };
   }, [open]);
-  const apply = (next: Record<string, string>) => {
-    if (timer.current) {
-      clearTimeout(timer.current);
-      timer.current = null;
-    }
-    const params = new URLSearchParams(searchParams);
-    for (const [name] of fields)
-      next[name]?.trim() ? params.set(name, next[name].trim()) : params.delete(name);
-    params.delete("page");
-    startTransition(() => router.replace(`${pathname}${params.size ? `?${params}` : ""}`));
-  };
+
   return (
     <details
       ref={containerRef}
@@ -89,10 +113,10 @@ export function OperationalFilters({ direction = "down" }: { direction?: "down" 
                 value={values[name] ?? ""}
                 maxLength={120}
                 onChange={(event) => {
-                  const next = { ...values, [name]: event.target.value };
+                  const next = { ...valuesRef.current, [name]: event.target.value };
                   setValues(next);
-                  if (timer.current) clearTimeout(timer.current);
-                  timer.current = setTimeout(() => apply(next), 300);
+                  valuesRef.current = next;
+                  debouncedApply.run(next);
                 }}
                 className="min-h-10 border border-[var(--edge)] bg-[var(--surface)] px-2 text-sm"
               />
@@ -103,8 +127,9 @@ export function OperationalFilters({ direction = "down" }: { direction?: "down" 
           <button
             type="button"
             onClick={() => {
-              const next = {};
+              const next: Record<string, string> = {};
               setValues(next);
+              valuesRef.current = next;
               apply(next);
             }}
             className="min-h-10 px-2 text-sm text-[var(--accent-ink)]"

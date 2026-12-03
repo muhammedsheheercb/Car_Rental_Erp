@@ -152,9 +152,29 @@ export function SignatureForm({
   const submitted = useRef<HTMLInputElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const drawingRef = useRef(false);
+  const activePointerIdRef = useRef<number | null>(null);
+  const canvasRectRef = useRef<DOMRect | null>(null);
   const lastPointRef = useRef<{ x: number; y: number } | null>(null);
+  const pendingPointsRef = useRef<{ x: number; y: number }[]>([]);
+  const rafIdRef = useRef<number | null>(null);
   const { fieldErrors, formError, clearField, resetErrors, setErrors, validate } =
     useFormValidation(state.fieldErrors, state.error);
+
+  const cancelPendingFrame = () => {
+    if (rafIdRef.current !== null) {
+      cancelAnimationFrame(rafIdRef.current);
+      rafIdRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      if (rafIdRef.current !== null) {
+        cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!file) {
@@ -168,6 +188,15 @@ export function SignatureForm({
 
   useEffect(() => {
     if (state.status !== "success" || !state.message) return;
+    if (rafIdRef.current !== null) {
+      cancelAnimationFrame(rafIdRef.current);
+      rafIdRef.current = null;
+    }
+    pendingPointsRef.current = [];
+    drawingRef.current = false;
+    activePointerIdRef.current = null;
+    canvasRectRef.current = null;
+    lastPointRef.current = null;
     setFile(null);
     setDimensions(null);
     resetErrors();
@@ -220,22 +249,59 @@ export function SignatureForm({
     }
   };
 
-  const getPoint = (event: React.PointerEvent<HTMLCanvasElement>) => {
+  const toCanvasPoint = (clientX: number, clientY: number, rect?: DOMRect | null) => {
     const canvas = canvasRef.current;
     if (!canvas) return null;
-    const rect = canvas.getBoundingClientRect();
-    if (!rect.width || !rect.height) return null;
+    const resolvedRect = rect ?? canvasRectRef.current ?? canvas.getBoundingClientRect();
+    if (!resolvedRect.width || !resolvedRect.height) return null;
     return {
-      x: ((event.clientX - rect.left) / rect.width) * canvas.width,
-      y: ((event.clientY - rect.top) / rect.height) * canvas.height,
+      x: ((clientX - resolvedRect.left) / resolvedRect.width) * canvas.width,
+      y: ((clientY - resolvedRect.top) / resolvedRect.height) * canvas.height,
     };
   };
 
-  const handlePointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
-    const point = getPoint(event);
+  const flushPendingStrokes = () => {
+    cancelPendingFrame();
+    const queue = pendingPointsRef.current;
+    if (!queue.length) return;
+    pendingPointsRef.current = [];
     const ctx = canvasRef.current?.getContext("2d");
-    if (!point || !ctx) return;
-    event.currentTarget.setPointerCapture(event.pointerId);
+    const start = lastPointRef.current;
+    if (!ctx || !start) return;
+    ctx.beginPath();
+    ctx.moveTo(start.x, start.y);
+    for (const point of queue) {
+      ctx.lineTo(point.x, point.y);
+    }
+    ctx.stroke();
+    lastPointRef.current = queue[queue.length - 1] ?? start;
+  };
+
+  const scheduleStrokeFlush = () => {
+    if (rafIdRef.current !== null) return;
+    rafIdRef.current = requestAnimationFrame(() => {
+      rafIdRef.current = null;
+      flushPendingStrokes();
+    });
+  };
+
+  const handlePointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    if (drawingRef.current) return;
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx) return;
+    const rect = canvas.getBoundingClientRect();
+    const point = toCanvasPoint(event.clientX, event.clientY, rect);
+    if (!point) return;
+    canvasRectRef.current = rect;
+    activePointerIdRef.current = event.pointerId;
+    pendingPointsRef.current = [];
+    cancelPendingFrame();
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // Ignore synthetic pointer events without an active browser pointer ID.
+    }
     drawingRef.current = true;
     lastPointRef.current = point;
     ctx.strokeStyle = "#111827";
@@ -251,23 +317,50 @@ export function SignatureForm({
 
   const handlePointerMove = (event: React.PointerEvent<HTMLCanvasElement>) => {
     if (!drawingRef.current) return;
-    const point = getPoint(event);
-    const prev = lastPointRef.current;
-    const ctx = canvasRef.current?.getContext("2d");
-    if (!point || !prev || !ctx) return;
-    ctx.beginPath();
-    ctx.moveTo(prev.x, prev.y);
-    ctx.lineTo(point.x, point.y);
-    ctx.stroke();
-    lastPointRef.current = point;
+    if (activePointerIdRef.current !== null && event.pointerId !== activePointerIdRef.current) {
+      return;
+    }
+    const native = event.nativeEvent as PointerEvent;
+    const coalesced =
+      typeof native.getCoalescedEvents === "function" ? native.getCoalescedEvents() : [];
+    const samples = coalesced.length > 0 ? coalesced : [native];
+    for (const sample of samples) {
+      const point = toCanvasPoint(sample.clientX, sample.clientY);
+      if (point) pendingPointsRef.current.push(point);
+    }
+    if (pendingPointsRef.current.length > 0) {
+      scheduleStrokeFlush();
+    }
   };
 
-  const handlePointerUp = () => {
+  const handlePointerEnd = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!drawingRef.current) return;
+    if (activePointerIdRef.current !== null && event.pointerId !== activePointerIdRef.current) {
+      return;
+    }
+    const finalPoint = toCanvasPoint(event.clientX, event.clientY);
+    if (finalPoint) pendingPointsRef.current.push(finalPoint);
+    flushPendingStrokes();
+    try {
+      if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
+        event.currentTarget.releasePointerCapture(event.pointerId);
+      }
+    } catch {
+      // Pointer capture may already have been released.
+    }
     drawingRef.current = false;
+    activePointerIdRef.current = null;
+    canvasRectRef.current = null;
     lastPointRef.current = null;
   };
 
   const clearPad = () => {
+    cancelPendingFrame();
+    pendingPointsRef.current = [];
+    drawingRef.current = false;
+    activePointerIdRef.current = null;
+    canvasRectRef.current = null;
+    lastPointRef.current = null;
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext("2d");
     if (!canvas || !ctx) return;
@@ -276,6 +369,7 @@ export function SignatureForm({
   };
 
   const applyDrawing = () => {
+    flushPendingStrokes();
     const canvas = canvasRef.current;
     if (!canvas || !hasStrokes) return;
     clearField("signature");
@@ -386,8 +480,9 @@ export function SignatureForm({
           aria-label={tSettings("drawSignature")}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-          onPointerCancel={handlePointerUp}
+          onPointerUp={handlePointerEnd}
+          onPointerCancel={handlePointerEnd}
+          onLostPointerCapture={handlePointerEnd}
           className="h-36 w-full touch-none rounded-xl border border-[var(--edge)] bg-white"
         />
       </div>

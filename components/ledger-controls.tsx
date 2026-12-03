@@ -5,6 +5,12 @@ import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { LEDGER_FILTER_TYPES, type LedgerFilterType } from "@/features/ledger/calculations";
 import { translateStatus } from "@/lib/i18n-helpers";
+import {
+  createUrlSyncGuard,
+  hasSearchParamChanges,
+  SEARCH_DEBOUNCE_MS,
+  useDebouncedCallback,
+} from "@/lib/use-debounced-callback";
 
 type CustomerOption = {
   id: string;
@@ -31,41 +37,48 @@ export function LedgerCustomerPicker({
   const searchParams = useSearchParams();
   const [pending, startTransition] = useTransition();
   const [query, setQuery] = useState(initialQuery);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const queryRef = useRef(query);
+  const [syncGuard] = useState(createUrlSyncGuard);
+
+  const commitQuery = (value: string) => {
+    if (!hasSearchParamChanges(searchParams, { q: value })) return;
+    const next = new URLSearchParams(searchParams.toString());
+    const trimmed = value.trim();
+    if (trimmed) next.set("q", trimmed);
+    else next.delete("q");
+    next.delete("page");
+    syncGuard.markDispatched(trimmed);
+    startTransition(() => {
+      router.replace(`${pathname}${next.size ? `?${next.toString()}` : ""}` as never, {
+        scroll: false,
+      });
+    });
+  };
+
+  const debouncedSearch = useDebouncedCallback(
+    (value: string) => commitQuery(value),
+    SEARCH_DEBOUNCE_MS,
+  );
 
   useEffect(() => {
+    if (!syncGuard.shouldSyncFromUrl(initialQuery.trim(), debouncedSearch.isPending())) return;
     setQuery(initialQuery);
-  }, [initialQuery]);
-
-  useEffect(
-    () => () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
-    },
-    [],
-  );
+    queryRef.current = initialQuery;
+  }, [debouncedSearch, initialQuery, syncGuard]);
 
   const handleQueryChange = (value: string) => {
     setQuery(value);
-    if (timerRef.current) clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(() => {
-      const next = new URLSearchParams(searchParams.toString());
-      const trimmed = value.trim();
-      if (trimmed) next.set("q", trimmed);
-      else next.delete("q");
-      next.delete("page");
-      startTransition(() => {
-        router.replace(`${pathname}${next.size ? `?${next.toString()}` : ""}` as never, {
-          scroll: false,
-        });
-      });
-    }, 280);
+    queryRef.current = value;
+    debouncedSearch.run(value);
   };
 
   const selectCustomer = (nextCustomerId: string) => {
-    if (timerRef.current) clearTimeout(timerRef.current);
+    debouncedSearch.cancel();
     const next = new URLSearchParams();
-    if (query.trim()) next.set("q", query.trim());
+    const trimmed = queryRef.current.trim();
+    if (trimmed) next.set("q", trimmed);
     if (nextCustomerId) next.set("customerId", nextCustomerId);
+    syncGuard.markDispatched(trimmed);
     startTransition(() => {
       router.push(`${pathname}${next.size ? `?${next.toString()}` : ""}` as never);
     });
