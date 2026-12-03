@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { translateStatus } from "@/lib/i18n-helpers";
 import {
+  canonicalQuery,
   createUrlSyncGuard,
   hasSearchParamChanges,
   SEARCH_DEBOUNCE_MS,
@@ -25,6 +26,7 @@ export function BookingsControls({ total, branches }: { total: number; branches:
   const [pending, start] = useTransition();
   const [query, setQuery] = useState(params.get("q") ?? "");
   const queryRef = useRef(query);
+  const activeParamsRef = useRef(new URLSearchParams(params.toString()));
   const [syncGuard] = useState(createUrlSyncGuard);
 
   const status = params.get("status") ?? "";
@@ -33,18 +35,20 @@ export function BookingsControls({ total, branches }: { total: number; branches:
   const to = params.get("to") ?? "";
 
   const commitParams = (updates: Record<string, string>, preserveQuery = true) => {
+    const base = activeParamsRef.current;
     const merged: Record<string, string> = preserveQuery
       ? { q: queryRef.current, ...updates }
       : updates;
-    if (!hasSearchParamChanges(params, merged)) return;
-    const next = new URLSearchParams(params.toString());
+    if (!hasSearchParamChanges(base, merged)) return;
+    const next = new URLSearchParams(base.toString());
     for (const [key, value] of Object.entries(merged)) {
       const trimmed = value.trim();
       if (trimmed) next.set(key, trimmed);
       else next.delete(key);
     }
     next.delete("page");
-    syncGuard.markDispatched((next.get("q") ?? "").trim());
+    activeParamsRef.current = next;
+    syncGuard.markDispatched(canonicalQuery(next));
     start(() => router.replace(`${pathname}${next.size ? `?${next}` : ""}`));
   };
 
@@ -56,8 +60,12 @@ export function BookingsControls({ total, branches }: { total: number; branches:
   };
 
   useEffect(() => {
-    const nextQ = params.get("q") ?? "";
-    if (!syncGuard.shouldSyncFromUrl(nextQ.trim(), debouncedSearch.isPending())) return;
+    const urlParams = new URLSearchParams(params.toString());
+    if (!syncGuard.shouldSyncFromUrl(canonicalQuery(urlParams), debouncedSearch.isPending())) {
+      return;
+    }
+    activeParamsRef.current = urlParams;
+    const nextQ = urlParams.get("q") ?? "";
     setQuery(nextQ);
     queryRef.current = nextQ;
   }, [debouncedSearch, params, syncGuard]);

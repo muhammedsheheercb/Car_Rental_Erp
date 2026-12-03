@@ -4,6 +4,12 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 
 export const SEARCH_DEBOUNCE_MS = 300;
 
+export function canonicalQuery(searchParams: URLSearchParams): string {
+  const sorted = new URLSearchParams(searchParams.toString());
+  sorted.sort();
+  return sorted.toString();
+}
+
 export function hasSearchParamChanges(
   current: URLSearchParams,
   updates: Record<string, string>,

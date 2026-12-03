@@ -2,8 +2,9 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import {
+  canonicalQuery,
   createUrlSyncGuard,
   hasSearchParamChanges,
   SEARCH_DEBOUNCE_MS,
@@ -24,16 +25,19 @@ export function MasterSearch({
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const activeParamsRef = useRef(new URLSearchParams(searchParams.toString()));
   const [pending, start] = useTransition();
 
   function commitSearch(next: string) {
-    if (!hasSearchParamChanges(searchParams, { q: next })) return;
-    const params = new URLSearchParams(searchParams.toString());
+    const base = activeParamsRef.current;
+    if (!hasSearchParamChanges(base, { q: next })) return;
+    const params = new URLSearchParams(base.toString());
     const trimmed = next.trim();
     if (trimmed) params.set("q", trimmed);
     else params.delete("q");
     params.delete("page");
-    syncGuard.markDispatched(trimmed);
+    activeParamsRef.current = params;
+    syncGuard.markDispatched(canonicalQuery(params));
     start(() => router.replace(`${pathname}${params.size ? `?${params}` : ""}`));
   }
 
@@ -54,9 +58,13 @@ export function MasterSearch({
   }
 
   useEffect(() => {
-    if (!syncGuard.shouldSyncFromUrl(initialValue.trim(), debouncedSearch.isPending())) return;
-    setValue(initialValue);
-  }, [debouncedSearch, initialValue, syncGuard]);
+    const urlParams = new URLSearchParams(searchParams.toString());
+    if (!syncGuard.shouldSyncFromUrl(canonicalQuery(urlParams), debouncedSearch.isPending())) {
+      return;
+    }
+    activeParamsRef.current = urlParams;
+    setValue(urlParams.get("q") ?? "");
+  }, [debouncedSearch, searchParams, syncGuard]);
 
   return (
     <div className="flex w-full min-w-0 max-w-xl flex-col gap-2 min-[360px]:flex-row">

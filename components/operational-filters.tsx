@@ -4,6 +4,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState, useTransition } from "react";
 import {
+  canonicalQuery,
   createUrlSyncGuard,
   hasSearchParamChanges,
   SEARCH_DEBOUNCE_MS,
@@ -18,9 +19,6 @@ const fields = [
   ["model", "model"],
 ] as const;
 
-const operationalSyncKey = (map: Record<string, string>) =>
-  fields.map(([name]) => (map[name] ?? "").trim()).join("\0");
-
 export function OperationalFilters({ direction = "down" }: { direction?: "down" | "up" }) {
   const tNav = useTranslations("nav");
   const tFilters = useTranslations("filters");
@@ -32,19 +30,22 @@ export function OperationalFilters({ direction = "down" }: { direction?: "down" 
   const [open, setOpen] = useState(false);
   const [values, setValues] = useState<Record<string, string>>({});
   const valuesRef = useRef<Record<string, string>>({});
+  const activeParamsRef = useRef(new URLSearchParams(searchParams.toString()));
   const [syncGuard] = useState(createUrlSyncGuard);
   const containerRef = useRef<HTMLDetailsElement>(null);
 
   const commitApply = (next: Record<string, string>) => {
+    const base = activeParamsRef.current;
     const normalizedUpdates = Object.fromEntries(fields.map(([name]) => [name, next[name] ?? ""]));
-    if (!hasSearchParamChanges(searchParams, normalizedUpdates)) return;
-    const params = new URLSearchParams(searchParams.toString());
+    if (!hasSearchParamChanges(base, normalizedUpdates)) return;
+    const params = new URLSearchParams(base.toString());
     for (const [name] of fields)
       normalizedUpdates[name]?.trim()
         ? params.set(name, normalizedUpdates[name].trim())
         : params.delete(name);
     params.delete("page");
-    syncGuard.markDispatched(operationalSyncKey(normalizedUpdates));
+    activeParamsRef.current = params;
+    syncGuard.markDispatched(canonicalQuery(params));
     startTransition(() => router.replace(`${pathname}${params.size ? `?${params}` : ""}`));
   };
 
@@ -59,12 +60,12 @@ export function OperationalFilters({ direction = "down" }: { direction?: "down" 
   };
 
   useEffect(() => {
-    const fromUrl = Object.fromEntries(
-      fields.map(([name]) => [name, searchParams.get(name) ?? ""]),
-    );
-    if (!syncGuard.shouldSyncFromUrl(operationalSyncKey(fromUrl), debouncedApply.isPending())) {
+    const urlParams = new URLSearchParams(searchParams.toString());
+    if (!syncGuard.shouldSyncFromUrl(canonicalQuery(urlParams), debouncedApply.isPending())) {
       return;
     }
+    activeParamsRef.current = urlParams;
+    const fromUrl = Object.fromEntries(fields.map(([name]) => [name, urlParams.get(name) ?? ""]));
     setValues(fromUrl);
     valuesRef.current = fromUrl;
   }, [debouncedApply, searchParams, syncGuard]);
