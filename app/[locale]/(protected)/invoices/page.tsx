@@ -10,6 +10,7 @@ import { invoiceBookingsBatch } from "@/features/invoices/queries";
 import { formatOmanDateTime, parseOmanDateTime } from "@/features/rentals/booking-calculations";
 import { can, requirePagePermission } from "@/lib/auth";
 import { translateStatus } from "@/lib/i18n-helpers";
+import { escapeLikePattern, isValidIsoDateString } from "@/lib/validation";
 export default async function InvoicesPage({
   params,
   searchParams,
@@ -34,28 +35,38 @@ export default async function InvoicesPage({
     getTranslations("status"),
   ]);
   const page = Math.min(100000, Math.max(1, Number.parseInt(query.page ?? "1", 10) || 1));
-  const date = (v?: string) => {
+  const q = (query.q ?? "").trim().slice(0, 120);
+  const statusFilter = ["DRAFT", "FINALIZED", "VOID"].includes(query.status ?? "")
+    ? (query.status as "DRAFT" | "FINALIZED" | "VOID")
+    : undefined;
+  let fromStr = query.from && isValidIsoDateString(query.from) ? query.from : "";
+  let toStr = query.to && isValidIsoDateString(query.to) ? query.to : "";
+  if (fromStr && toStr && fromStr > toStr) [fromStr, toStr] = [toStr, fromStr];
+  const date = (v: string) => {
     try {
       return v ? parseOmanDateTime(`${v}T00:00`) : undefined;
     } catch {
       return undefined;
     }
   };
-  const from = date(query.from);
-  const to = date(query.to);
+  const from = date(fromStr);
+  const to = date(toStr);
+  const escapedQ = q ? `%${escapeLikePattern(q)}%` : "";
   const where = and(
-    actor.role === "SUPER_ADMIN" ? undefined : inArray(invoices.branchId, actor.branchIds),
-    query.q
+    actor.role === "SUPER_ADMIN"
+      ? undefined
+      : actor.branchIds.length
+        ? inArray(invoices.branchId, actor.branchIds)
+        : sql`false`,
+    escapedQ
       ? or(
-          ilike(invoices.invoiceNumber, `%${query.q}%`),
-          ilike(rentals.agreementNumber, `%${query.q}%`),
-          ilike(customers.name, `%${query.q}%`),
-          ilike(vehicles.registrationNumber, `%${query.q}%`),
+          ilike(invoices.invoiceNumber, escapedQ),
+          ilike(rentals.agreementNumber, escapedQ),
+          ilike(customers.name, escapedQ),
+          ilike(vehicles.registrationNumber, escapedQ),
         )
       : undefined,
-    ["DRAFT", "FINALIZED", "VOID"].includes(query.status ?? "")
-      ? eq(invoices.status, query.status as "DRAFT" | "FINALIZED" | "VOID")
-      : undefined,
+    statusFilter ? eq(invoices.status, statusFilter) : undefined,
     from ? gte(invoices.createdAt, from) : undefined,
     to ? lt(invoices.createdAt, new Date(to.getTime() + 86400000)) : undefined,
   );
@@ -96,7 +107,10 @@ export default async function InvoicesPage({
   );
   const href = (n: number) => {
     const p = new URLSearchParams();
-    for (const k of ["q", "status", "from", "to"] as const) if (query[k]) p.set(k, query[k]);
+    if (q) p.set("q", q);
+    if (statusFilter) p.set("status", statusFilter);
+    if (fromStr) p.set("from", fromStr);
+    if (toStr) p.set("to", toStr);
     p.set("page", String(n));
     return `/${locale}/invoices?${p}`;
   };
@@ -110,22 +124,26 @@ export default async function InvoicesPage({
           </Link>
         )}
       </div>
-      {(query.new || query.booking) && (
+      {(query.new || query.booking) && can(actor, "finance", "create") && (
         <InvoiceForm bookings={options} initialBooking={query.booking} />
       )}
-      <form className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <form
+        key={`${q}|${statusFilter ?? ""}|${fromStr}|${toStr}`}
+        className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5"
+      >
         <input
           className="input"
           name="q"
+          maxLength={120}
           aria-label={tCommon("search")}
           placeholder={tInvoices("searchPlaceholder")}
-          defaultValue={query.q}
+          defaultValue={q}
         />
         <select
           name="status"
           aria-label={tCommon("status")}
           className="input"
-          defaultValue={query.status ?? ""}
+          defaultValue={statusFilter ?? ""}
         >
           <option value="">{tCommon("allStatuses")}</option>
           <option value="DRAFT">{tStatus("DRAFT")}</option>
@@ -134,15 +152,25 @@ export default async function InvoicesPage({
         </select>
         <label>
           {tCommon("fromDate")}
-          <input className="input" type="date" name="from" defaultValue={query.from} />
+          <input className="input" type="date" name="from" defaultValue={fromStr} />
         </label>
         <label>
           {tCommon("toDate")}
-          <input className="input" type="date" name="to" defaultValue={query.to} />
+          <input className="input" type="date" name="to" defaultValue={toStr} />
         </label>
-        <button type="submit" className="btn">
-          {tCommon("searchFilter")}
-        </button>
+        <div className="flex items-end gap-2">
+          <button type="submit" className="btn flex-1">
+            {tCommon("searchFilter")}
+          </button>
+          {(q || statusFilter || fromStr || toStr) && (
+            <Link
+              href={`/${locale}/invoices` as never}
+              className="min-h-11 content-center rounded-lg border border-[var(--edge)] px-3 text-sm text-[var(--accent)]"
+            >
+              {tCommon("clear")}
+            </Link>
+          )}
+        </div>
       </form>
       <div className="overflow-x-auto">
         <table className="w-full text-start text-sm">

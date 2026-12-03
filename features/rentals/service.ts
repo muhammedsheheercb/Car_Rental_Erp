@@ -13,7 +13,6 @@ import {
 } from "@/db/schema";
 import { assertCustomerCanBeBooked } from "@/features/customers/eligibility";
 import { can, type Identity } from "@/lib/auth";
-import { reservationSchema } from "@/lib/validation";
 import { operationalBlocking } from "./availability";
 import {
   calculateExpectedReturn,
@@ -21,12 +20,30 @@ import {
   validateDownPayment,
 } from "./booking-calculations";
 import { calculateRentalCharge } from "./calculations";
+import { reservationSchema } from "./schemas";
 
 const agreementNumber = () =>
   `OMR-${formatOmanDateTime(new Date()).slice(0, 10).replaceAll("-", "")}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
 
-export async function createReservation(rawInput: unknown, actor: Identity) {
-  const input = reservationSchema.parse(rawInput);
+type ReservationDTO = z.output<typeof reservationSchema>;
+
+function normalizeReservationInput(rawInput: unknown): unknown {
+  if (
+    rawInput &&
+    typeof rawInput === "object" &&
+    "startsAt" in rawInput &&
+    rawInput.startsAt instanceof Date
+  ) {
+    if (!Number.isFinite(rawInput.startsAt.getTime())) {
+      return { ...rawInput, startsAt: "" };
+    }
+    return { ...rawInput, startsAt: formatOmanDateTime(rawInput.startsAt) };
+  }
+  return rawInput;
+}
+
+export async function createReservation(rawInput: unknown | ReservationDTO, actor: Identity) {
+  const input: ReservationDTO = reservationSchema.parse(normalizeReservationInput(rawInput));
   const actorId = actor.id;
   for (const branchId of [input.branchId, input.pickupBranchId, input.returnBranchId])
     if (!can(actor, "rentals", "create", branchId)) throw new Error("FORBIDDEN");
@@ -48,6 +65,8 @@ export async function createReservation(rawInput: unknown, actor: Identity) {
     if (!vehicle?.isActive || vehicle.status !== "AVAILABLE")
       throw new Error("Vehicle is unavailable for booking.");
     if (!can(actor, "rentals", "create", vehicle.branchId)) throw new Error("FORBIDDEN");
+    if (input.branchId !== vehicle.branchId)
+      throw new Error("Booking branch must match the vehicle's assigned branch.");
     if (input.pickupOdometerKm < vehicle.currentOdometerKm)
       throw new Error("Starting KM cannot be below the current vehicle odometer.");
     await assertCustomerCanBeBooked(input.customerId, tx);
@@ -222,8 +241,14 @@ export async function createReservation(rawInput: unknown, actor: Identity) {
   });
 }
 
-export async function activateRental(rentalId: string, pickupOdometerKm: number, actorId: string) {
-  if (!z.string().uuid().safeParse(rentalId).success) throw new Error("Invalid booking ID.");
+export async function activateRental(
+  rentalId: string,
+  pickupOdometerKm: number,
+  actor: Identity | string,
+) {
+  const actorId = typeof actor === "string" ? actor : actor.id;
+  const actorIdentity = typeof actor === "string" ? null : actor;
+  if (!z.uuid().safeParse(rentalId).success) throw new Error("Invalid booking ID.");
   if (
     !Number.isInteger(pickupOdometerKm) ||
     pickupOdometerKm < 0 ||
@@ -233,6 +258,8 @@ export async function activateRental(rentalId: string, pickupOdometerKm: number,
   return db.transaction(async (tx) => {
     const [candidate] = await tx.select().from(rentals).where(eq(rentals.id, rentalId));
     if (!candidate) throw new Error("Reservation not found.");
+    if (actorIdentity && !can(actorIdentity, "rentals", "update", candidate.branchId))
+      throw new Error("FORBIDDEN");
     const [vehicle] = await tx
       .select()
       .from(vehicles)
@@ -247,6 +274,12 @@ export async function activateRental(rentalId: string, pickupOdometerKm: number,
       vehicle.status !== "AVAILABLE"
     )
       throw new Error("Vehicle is unavailable.");
+    if (
+      actorIdentity &&
+      (!can(actorIdentity, "rentals", "update", rental.branchId) ||
+        !can(actorIdentity, "rentals", "update", vehicle.branchId))
+    )
+      throw new Error("FORBIDDEN");
     if (pickupOdometerKm < vehicle.currentOdometerKm)
       throw new Error("Pickup odometer is invalid.");
     await assertCustomerCanBeBooked(rental.customerId, tx);
@@ -279,7 +312,12 @@ export async function activateRental(rentalId: string, pickupOdometerKm: number,
     }
     await tx
       .update(rentals)
-      .set({ status: "ACTIVE", pickupOdometerKm, updatedAt: now })
+      .set({
+        status: "ACTIVE",
+        pickupOdometerKm,
+        ...(now < rental.startsAt && !rental.segmentStartedAt ? { segmentStartedAt: now } : {}),
+        updatedAt: now,
+      })
       .where(eq(rentals.id, rentalId));
     await tx
       .update(vehicles)

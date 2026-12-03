@@ -13,6 +13,7 @@ export function DocumentPicker({
   existingUrl: customExistingUrl,
   hint,
   onChange,
+  onStatusChange,
 }: {
   label: string;
   required?: boolean;
@@ -20,6 +21,7 @@ export function DocumentPicker({
   existingUrl?: string;
   hint?: string;
   onChange?: (file: File | null, width: number, height: number) => void;
+  onStatusChange?: (status: { compressing: boolean; error: string }) => void;
 }) {
   const t = useTranslations();
   const tCommon = useTranslations("common");
@@ -43,8 +45,10 @@ export function DocumentPicker({
 
   const select = async (file?: File) => {
     setError("");
+    onStatusChange?.({ compressing: false, error: "" });
     if (!file) return;
     setCompressing(true);
+    onStatusChange?.({ compressing: true, error: "" });
     try {
       const optimized = await compressImageFile(file, {
         maxDimension: 2200,
@@ -59,9 +63,12 @@ export function DocumentPicker({
         return { file: optimized.file, url, width: optimized.width, height: optimized.height };
       });
       onChange?.(optimized.file, optimized.width, optimized.height);
+      onStatusChange?.({ compressing: false, error: "" });
     } catch (cause) {
       const raw = cause instanceof Error ? cause.message : "This image could not be read.";
-      setError(translateValidation(t, raw));
+      const translated = translateValidation(t, raw);
+      setError(translated);
+      onStatusChange?.({ compressing: false, error: translated });
     } finally {
       setCompressing(false);
     }
@@ -188,6 +195,8 @@ export function DocumentPicker({
         ref={picker}
         className="sr-only"
         type="file"
+        aria-label={label}
+        aria-invalid={error ? true : undefined}
         accept="image/jpeg,image/png,image/webp"
         onChange={(e) => {
           void select(e.target.files?.[0]);

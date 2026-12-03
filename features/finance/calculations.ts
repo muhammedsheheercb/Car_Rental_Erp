@@ -4,8 +4,10 @@ export function money(value: number) {
   return value;
 }
 export function parseOMR(value: string): number {
+  if (typeof value !== "string")
+    throw new Error("Enter an OMR amount with at most three decimals.");
   const text = value.trim();
-  if (!/^\d+(\.\d{1,3})?$/.test(text))
+  if (text.length > 24 || !/^\d+(\.\d{1,3})?$/.test(text))
     throw new Error("Enter an OMR amount with at most three decimals.");
   const [whole, fraction = ""] = text.split(".");
   const baisa = BigInt(whole) * 1000n + BigInt(fraction.padEnd(3, "0"));

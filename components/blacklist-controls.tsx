@@ -3,6 +3,12 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState, useTransition } from "react";
+import {
+  createUrlSyncGuard,
+  hasSearchParamChanges,
+  SEARCH_DEBOUNCE_MS,
+  useDebouncedCallback,
+} from "@/lib/use-debounced-callback";
 
 export function BlacklistControls({
   total,
@@ -21,7 +27,8 @@ export function BlacklistControls({
   const router = useRouter();
   const [pending, start] = useTransition();
   const [query, setQuery] = useState(params.get("q") ?? "");
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const queryRef = useRef(query);
+  const [syncGuard] = useState(createUrlSyncGuard);
   const status = params.get("status") ?? "all";
 
   const statusOptions = [
@@ -30,26 +37,37 @@ export function BlacklistControls({
     ["removed", tStatus("REMOVED")],
   ] as const;
 
-  const navigate = (nextQuery: string, nextStatus = status) => {
+  const commitNavigate = (nextQuery: string, nextStatus = status) => {
+    if (!hasSearchParamChanges(params, { q: nextQuery, status: nextStatus }, { status: "all" })) {
+      return;
+    }
     const next = new URLSearchParams(params.toString());
-    if (nextQuery.trim()) next.set("q", nextQuery.trim());
+    const trimmed = nextQuery.trim();
+    if (trimmed) next.set("q", trimmed);
     else next.delete("q");
     if (nextStatus !== "all") next.set("status", nextStatus);
     else next.delete("status");
     next.delete("page");
+    syncGuard.markDispatched(trimmed);
     start(() => router.replace(`${pathname}${next.size ? `?${next}` : ""}`));
   };
 
-  useEffect(() => {
-    setQuery(params.get("q") ?? "");
-  }, [params]);
-
-  useEffect(
-    () => () => {
-      if (timer.current) clearTimeout(timer.current);
-    },
-    [],
+  const debouncedSearch = useDebouncedCallback(
+    (nextQuery: string) => commitNavigate(nextQuery),
+    SEARCH_DEBOUNCE_MS,
   );
+
+  const navigate = (nextQuery: string, nextStatus = status) => {
+    debouncedSearch.cancel();
+    commitNavigate(nextQuery, nextStatus);
+  };
+
+  useEffect(() => {
+    const nextQ = params.get("q") ?? "";
+    if (!syncGuard.shouldSyncFromUrl(nextQ.trim(), debouncedSearch.isPending())) return;
+    setQuery(nextQ);
+    queryRef.current = nextQ;
+  }, [debouncedSearch, params, syncGuard]);
 
   const countFor = (value: string) =>
     value === "active"
@@ -65,11 +83,12 @@ export function BlacklistControls({
           <span className="sr-only">{tCommon("search")}</span>
           <input
             value={query}
+            maxLength={120}
             onChange={(event) => {
               const value = event.target.value;
               setQuery(value);
-              if (timer.current) clearTimeout(timer.current);
-              timer.current = setTimeout(() => navigate(value), 300);
+              queryRef.current = value;
+              debouncedSearch.run(value);
             }}
             placeholder={tBl("searchPlaceholder")}
             className="min-h-11 w-full rounded-lg border border-[var(--edge)] bg-[var(--surface)] px-3"
@@ -79,8 +98,9 @@ export function BlacklistControls({
           <button
             type="button"
             onClick={() => {
-              if (timer.current) clearTimeout(timer.current);
+              debouncedSearch.cancel();
               setQuery("");
+              queryRef.current = "";
               navigate("");
             }}
             className="min-h-11 rounded-lg border border-[var(--edge)] px-4 text-sm"
@@ -95,7 +115,7 @@ export function BlacklistControls({
           <button
             key={value}
             type="button"
-            onClick={() => navigate(query, value)}
+            onClick={() => navigate(queryRef.current, value)}
             aria-pressed={status === value}
             className={`min-h-10 shrink-0 rounded-full border px-3 text-sm ${status === value ? "border-[var(--accent)] bg-[var(--accent)] font-medium text-black" : "border-[var(--edge)]"}`}
           >
@@ -106,8 +126,9 @@ export function BlacklistControls({
           <button
             type="button"
             onClick={() => {
-              if (timer.current) clearTimeout(timer.current);
+              debouncedSearch.cancel();
               setQuery("");
+              queryRef.current = "";
               navigate("", "all");
             }}
             className="min-h-10 px-2 text-sm text-[var(--accent)]"

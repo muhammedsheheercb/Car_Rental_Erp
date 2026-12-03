@@ -53,6 +53,7 @@ import {
 import { formatOmanDateTimeDisplay, parseOmanDateRange } from "@/features/ledger/calculations";
 import { formatOMR } from "@/features/rentals/calculations";
 import { can, type Identity } from "@/lib/auth";
+import { escapeLikePattern } from "@/lib/validation";
 import {
   formatPaymentModeLabel,
   normalizePaymentMode,
@@ -72,7 +73,7 @@ import {
   type ReportSummaryCard,
 } from "./definitions";
 
-const uuidSchema = z.string().uuid();
+const uuidSchema = z.uuid();
 
 const effectiveEventSql = sql<string>`CASE
   WHEN ${auditLogs.event} = 'VEHICLE_UPDATED'
@@ -1639,7 +1640,7 @@ async function buildDailyActivityReport(
   if (ctx.fromDate) conditions.push(gte(auditLogs.createdAt, ctx.fromDate));
   if (ctx.toExclusiveDate) conditions.push(lt(auditLogs.createdAt, ctx.toExclusiveDate));
   if (ctx.q) {
-    const pattern = `%${ctx.q}%`;
+    const pattern = `%${escapeLikePattern(ctx.q)}%`;
     const searchCond = or(
       ilike(users.displayName, pattern),
       ilike(users.username, pattern),

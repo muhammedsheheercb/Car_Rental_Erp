@@ -23,6 +23,7 @@ const base = {
   lastEngineServiceKm: 800,
   lastGearOilChangeKm: 800,
   mulkiyaExpiryDate: new Date("2025-01-01"),
+  mulkiyaIssuingDetail: "ROP Muscat",
   engineServiceIntervalKm: 5000,
   gearOilIntervalKm: 10000,
   daily: {

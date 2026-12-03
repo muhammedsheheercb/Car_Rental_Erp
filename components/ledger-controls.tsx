@@ -5,6 +5,12 @@ import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { LEDGER_FILTER_TYPES, type LedgerFilterType } from "@/features/ledger/calculations";
 import { translateStatus } from "@/lib/i18n-helpers";
+import {
+  createUrlSyncGuard,
+  hasSearchParamChanges,
+  SEARCH_DEBOUNCE_MS,
+  useDebouncedCallback,
+} from "@/lib/use-debounced-callback";
 
 type CustomerOption = {
   id: string;
@@ -31,41 +37,48 @@ export function LedgerCustomerPicker({
   const searchParams = useSearchParams();
   const [pending, startTransition] = useTransition();
   const [query, setQuery] = useState(initialQuery);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const queryRef = useRef(query);
+  const [syncGuard] = useState(createUrlSyncGuard);
+
+  const commitQuery = (value: string) => {
+    if (!hasSearchParamChanges(searchParams, { q: value })) return;
+    const next = new URLSearchParams(searchParams.toString());
+    const trimmed = value.trim();
+    if (trimmed) next.set("q", trimmed);
+    else next.delete("q");
+    next.delete("page");
+    syncGuard.markDispatched(trimmed);
+    startTransition(() => {
+      router.replace(`${pathname}${next.size ? `?${next.toString()}` : ""}` as never, {
+        scroll: false,
+      });
+    });
+  };
+
+  const debouncedSearch = useDebouncedCallback(
+    (value: string) => commitQuery(value),
+    SEARCH_DEBOUNCE_MS,
+  );
 
   useEffect(() => {
+    if (!syncGuard.shouldSyncFromUrl(initialQuery.trim(), debouncedSearch.isPending())) return;
     setQuery(initialQuery);
-  }, [initialQuery]);
-
-  useEffect(
-    () => () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
-    },
-    [],
-  );
+    queryRef.current = initialQuery;
+  }, [debouncedSearch, initialQuery, syncGuard]);
 
   const handleQueryChange = (value: string) => {
     setQuery(value);
-    if (timerRef.current) clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(() => {
-      const next = new URLSearchParams(searchParams.toString());
-      const trimmed = value.trim();
-      if (trimmed) next.set("q", trimmed);
-      else next.delete("q");
-      next.delete("page");
-      startTransition(() => {
-        router.replace(`${pathname}${next.size ? `?${next.toString()}` : ""}` as never, {
-          scroll: false,
-        });
-      });
-    }, 280);
+    queryRef.current = value;
+    debouncedSearch.run(value);
   };
 
   const selectCustomer = (nextCustomerId: string) => {
-    if (timerRef.current) clearTimeout(timerRef.current);
+    debouncedSearch.cancel();
     const next = new URLSearchParams();
-    if (query.trim()) next.set("q", query.trim());
+    const trimmed = queryRef.current.trim();
+    if (trimmed) next.set("q", trimmed);
     if (nextCustomerId) next.set("customerId", nextCustomerId);
+    syncGuard.markDispatched(trimmed);
     startTransition(() => {
       router.push(`${pathname}${next.size ? `?${next.toString()}` : ""}` as never);
     });
@@ -81,6 +94,7 @@ export function LedgerCustomerPicker({
         <input
           type="search"
           name="q"
+          maxLength={120}
           value={query}
           onChange={(e) => handleQueryChange(e.target.value)}
           placeholder={tLedger("searchPlaceholder")}
@@ -157,8 +171,13 @@ export function LedgerTransactionFilters({
     const next = new URLSearchParams();
     next.set("customerId", customerId);
     if (searchQuery) next.set("q", searchQuery);
-    if (from) next.set("from", from);
-    if (to) next.set("to", to);
+    let nextFrom = from;
+    let nextTo = to;
+    if (nextFrom && nextTo && nextFrom > nextTo) {
+      [nextFrom, nextTo] = [nextTo, nextFrom];
+    }
+    if (nextFrom) next.set("from", nextFrom);
+    if (nextTo) next.set("to", nextTo);
     if (type !== "ALL") next.set("type", type);
     router.push(`${pathname}?${next.toString()}` as never);
   };
@@ -186,7 +205,11 @@ export function LedgerTransactionFilters({
           type="date"
           name="from"
           value={from}
-          onChange={(e) => setFrom(e.target.value)}
+          onChange={(e) => {
+            const nextFrom = e.target.value;
+            setFrom(nextFrom);
+            if (nextFrom && to && nextFrom > to) setTo("");
+          }}
           className="mt-1 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-[var(--surface)] px-3 text-sm text-[var(--ink)]"
         />
       </label>
@@ -196,6 +219,7 @@ export function LedgerTransactionFilters({
         <input
           type="date"
           name="to"
+          min={from || undefined}
           value={to}
           onChange={(e) => setTo(e.target.value)}
           className="mt-1 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-[var(--surface)] px-3 text-sm text-[var(--ink)]"

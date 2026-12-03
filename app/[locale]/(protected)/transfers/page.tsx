@@ -35,6 +35,7 @@ export default async function TransfersPage({
     getTranslations("rentals"),
     getTranslations("fieldLabels"),
   ]);
+  const q = (query.q ?? "").trim().slice(0, 120);
   const bookingUuid =
     query.booking && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(query.booking)
       ? query.booking
@@ -48,23 +49,32 @@ export default async function TransfersPage({
     : rows.filter((row) =>
         `${row.rental.agreementNumber} ${row.customer.name} ${row.vehicle.registrationNumber}`
           .toLowerCase()
-          .includes((query.q ?? "").toLowerCase()),
+          .includes(q.toLowerCase()),
       );
   if (!selected)
     return (
       <div className="space-y-4">
         <h1 className="text-3xl font-semibold">{tTransfers("title")}</h1>
-        <form className="flex gap-2">
+        <form key={q} className="flex gap-2">
           <input
             name="q"
+            maxLength={120}
             aria-label={tTransfers("searchPlaceholder")}
             className="input"
-            defaultValue={query.q}
+            defaultValue={q}
             placeholder={tTransfers("searchPlaceholder")}
           />
           <button type="submit" className="btn">
             {tCommon("search")}
           </button>
+          {q && (
+            <Link
+              href={`/${locale}/transfers` as never}
+              className="min-h-11 content-center rounded-lg border border-[var(--edge)] px-3 text-sm text-[var(--accent)]"
+            >
+              {tCommon("clear")}
+            </Link>
+          )}
         </form>
         <div className="grid gap-3">
           {filtered.map((row) => (

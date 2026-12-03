@@ -8,6 +8,7 @@ import { TrimmedForm } from "@/components/trimmed-form";
 import { db } from "@/db/client";
 import { vehicleBrands, vehicleModels } from "@/db/schema";
 import { can, requirePagePermission } from "@/lib/auth";
+import { escapeLikePattern } from "@/lib/validation";
 import { createBrandAction } from "../actions";
 export default async function VehicleMaster({
   params,
@@ -25,10 +26,12 @@ export default async function VehicleMaster({
     getTranslations("common"),
     getTranslations("status"),
   ]);
-  const currentPage = Math.max(1, Number.parseInt(page, 10) || 1);
+  const currentPage = Math.max(1, Math.min(100000, Number.parseInt(page, 10) || 1));
   const offset = (currentPage - 1) * 15;
-  const filter = q
-    ? or(ilike(vehicleBrands.name, `%${q}%`), ilike(vehicleModels.name, `%${q}%`))
+  const trimmedQ = q.trim().slice(0, 120);
+  const escapedQ = trimmedQ ? escapeLikePattern(trimmedQ) : "";
+  const filter = escapedQ
+    ? or(ilike(vehicleBrands.name, `%${escapedQ}%`), ilike(vehicleModels.name, `%${escapedQ}%`))
     : undefined;
   const [records, totalRows] = await Promise.all([
     db
@@ -36,7 +39,9 @@ export default async function VehicleMaster({
         id: vehicleBrands.id,
         name: vehicleBrands.name,
         active: vehicleBrands.isActive,
-        models: sql<string>`coalesce(string_agg(${vehicleModels.name}, ', ' order by ${vehicleModels.name}), '')`,
+        models: sql<
+          string[]
+        >`coalesce(array_agg(${vehicleModels.name} order by ${vehicleModels.name}) filter (where ${vehicleModels.name} is not null), '{}'::text[])`,
       })
       .from(vehicleBrands)
       .leftJoin(vehicleModels, eq(vehicleModels.brandId, vehicleBrands.id))
@@ -119,35 +124,39 @@ export default async function VehicleMaster({
               </tr>
             </thead>
             <tbody>
-              {records.map((brand) => (
-                <tr
-                  key={brand.id}
-                  className="border-t border-[var(--edge)] align-middle hover:bg-white/5"
-                >
-                  <td className="break-words px-4 py-3 font-medium">{brand.name}</td>
-                  <td
-                    className="break-words px-4 py-3 text-[var(--muted)]"
-                    title={brand.models || "—"}
+              {records.map((brand) => {
+                const modelsList = Array.isArray(brand.models) ? brand.models : [];
+                const modelsText = modelsList.join(", ");
+                return (
+                  <tr
+                    key={brand.id}
+                    className="border-t border-[var(--edge)] align-middle hover:bg-white/5"
                   >
-                    {brand.models || "—"}
-                  </td>
-                  <td className="px-4 py-3 text-center">
-                    <span className="inline-flex rounded-full bg-[var(--surface)] px-2.5 py-1 text-xs">
-                      {brand.active ? tStatus("ACTIVE") : tStatus("INACTIVE")}
-                    </span>
-                  </td>
-                  <td className="px-2 py-2 text-center">
-                    {brand.active && (canUpdate || canDelete) && (
-                      <div className="flex justify-center">
-                        {canUpdate && (
-                          <BrandEditButton id={brand.id} name={brand.name} models={brand.models} />
-                        )}
-                        {canDelete && <BrandDeleteButton id={brand.id} />}
-                      </div>
-                    )}
-                  </td>
-                </tr>
-              ))}
+                    <td className="break-words px-4 py-3 font-medium">{brand.name}</td>
+                    <td
+                      className="break-words px-4 py-3 text-[var(--muted)]"
+                      title={modelsText || "—"}
+                    >
+                      {modelsText || "—"}
+                    </td>
+                    <td className="px-4 py-3 text-center">
+                      <span className="inline-flex rounded-full bg-[var(--surface)] px-2.5 py-1 text-xs">
+                        {brand.active ? tStatus("ACTIVE") : tStatus("INACTIVE")}
+                      </span>
+                    </td>
+                    <td className="px-2 py-2 text-center">
+                      {brand.active && (canUpdate || canDelete) && (
+                        <div className="flex justify-center">
+                          {canUpdate && (
+                            <BrandEditButton id={brand.id} name={brand.name} models={modelsList} />
+                          )}
+                          {canDelete && <BrandDeleteButton id={brand.id} />}
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
           {records.length === 0 && <p className="p-8 text-[var(--muted)]">{tMaster("noBrands")}</p>}
@@ -182,6 +191,7 @@ export default async function VehicleMaster({
       {canCreate && (
         <TrimmedForm
           action={createBrandAction}
+          schemaName="brandCreate"
           className="h-fit rounded-2xl border border-[var(--edge)] bg-[var(--surface)] p-5"
         >
           <h2 className="font-semibold">{tMaster("addBrand")}</h2>
@@ -189,6 +199,7 @@ export default async function VehicleMaster({
             {tMaster("brandName")}
             <input
               required
+              maxLength={100}
               name="name"
               className="mt-2 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-black/20 px-3"
             />

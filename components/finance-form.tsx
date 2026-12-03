@@ -1,9 +1,21 @@
 "use client";
 import { useTranslations } from "next-intl";
 import { useActionState, useEffect, useRef, useState } from "react";
+import type { z } from "zod";
 import { financeAction } from "@/app/[locale]/(protected)/finance/actions";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { FieldError, fieldErrorId } from "@/components/field-error";
+import {
+  correctionSchema,
+  financePaymentSchema,
+  fineSchema,
+  legalFineDeleteSchema,
+  legalFineEditSchema,
+  refundSchema,
+} from "@/features/finance/schemas";
+import { formDataToObject, INITIAL_ACTION_STATE } from "@/lib/action-state";
 import { translateFieldLabel, translateValidation } from "@/lib/i18n-helpers";
+import { useFormValidation } from "@/lib/use-form-validation";
 import { SearchableCombobox } from "./searchable-combobox";
 
 type FinanceBooking = {
@@ -26,6 +38,25 @@ type PreviousLegalFine = {
 
 function normalizeReg(value: string) {
   return value.toLowerCase().replace(/[\s-]+/g, "");
+}
+
+function schemaForOperation(operation: string): z.ZodType | null {
+  switch (operation) {
+    case "payment":
+      return financePaymentSchema;
+    case "refund":
+      return refundSchema;
+    case "correction":
+      return correctionSchema;
+    case "fine":
+      return fineSchema;
+    case "edit":
+      return legalFineEditSchema;
+    case "delete":
+      return legalFineDeleteSchema;
+    default:
+      return null;
+  }
 }
 
 export function FinanceForm({
@@ -56,7 +87,8 @@ export function FinanceForm({
   const tFields = useTranslations("fieldLabels");
   const formRef = useRef<HTMLFormElement>(null);
   const confirmedRef = useRef(false);
-  const [state, action, pending] = useActionState(financeAction, { error: "", message: "" });
+  const lastSuccessRef = useRef("");
+  const [state, action, pending] = useActionState(financeAction, INITIAL_ACTION_STATE);
   const [bookingId, setBookingId] = useState("");
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   const [lookupReg, setLookupReg] = useState("");
@@ -66,11 +98,34 @@ export function FinanceForm({
     type: "match" | "empty";
     text: string;
   } | null>(null);
-  const [overrideDates, setOverrideDates] = useState<{ from?: string; to?: string }>({});
+  const [amount, setAmount] = useState(record?.amount ?? "");
+  const [dateFrom, setDateFrom] = useState(record?.from ?? "");
+  const [dateTo, setDateTo] = useState(record?.to ?? "");
+  const [details, setDetails] = useState(record?.details ?? "");
+  const [method, setMethod] = useState(record?.method ?? "CASH");
+  const [reference, setReference] = useState("");
+  const [remarks, setRemarks] = useState(record?.remarks ?? "");
+  const [reason, setReason] = useState("");
+
+  const { fieldErrors, formError, clearField, resetErrors, validate } = useFormValidation(
+    state.fieldErrors,
+    state.error,
+  );
 
   useEffect(() => {
-    if (state.message) setRequestId(crypto.randomUUID());
-  }, [state]);
+    if (state.status === "success" && state.message && state.message !== lastSuccessRef.current) {
+      lastSuccessRef.current = state.message;
+      setRequestId(crypto.randomUUID());
+      resetErrors();
+      if (!record) {
+        setAmount("");
+        setDetails("");
+        setReference("");
+        setRemarks("");
+        setReason("");
+      }
+    }
+  }, [record, resetErrors, state.message, state.status]);
 
   const booking = bookings.find((b) => b.id === bookingId);
   const fine = operation === "fine" || operation === "edit";
@@ -84,6 +139,13 @@ export function FinanceForm({
     const queryReg = normalizeReg(lookupReg.trim());
     if (!queryReg && !lookupFrom && !lookupTo) {
       setLookupNotice({ type: "empty", text: tFinance("noMatchingBooking") });
+      return;
+    }
+    if (lookupFrom && lookupTo && lookupTo < lookupFrom) {
+      setLookupNotice({
+        type: "empty",
+        text: translateValidation(tRoot, "Date To cannot be before Date From."),
+      });
       return;
     }
     const candidates = bookings.filter((b) => {
@@ -109,10 +171,11 @@ export function FinanceForm({
     if (matched) {
       setBookingId(matched.id);
       setRequestId(crypto.randomUUID());
-      setOverrideDates({
-        from: lookupFrom || undefined,
-        to: lookupTo || undefined,
-      });
+      setDateFrom(lookupFrom || matched.from);
+      setDateTo(lookupTo || matched.to);
+      clearField("rentalId");
+      clearField("dateFrom");
+      clearField("dateTo");
       setLookupNotice({
         type: "match",
         text: tFinance("matchedBookingNotice", { name: matched.name }),
@@ -122,21 +185,44 @@ export function FinanceForm({
     }
   };
 
+  const runValidation = () => {
+    const schema = schemaForOperation(operation);
+    if (!schema || !formRef.current) return true;
+    const raw = formDataToObject(new FormData(formRef.current));
+    const check = validate(
+      schema,
+      raw,
+      "Check the entered financial details and try again.",
+      formRef.current,
+    );
+    return check.ok;
+  };
+
+  const validateFinanceSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    if (operation === "delete" && !confirmedRef.current) {
+      event.preventDefault();
+      return;
+    }
+    if (!runValidation()) {
+      event.preventDefault();
+      confirmedRef.current = false;
+      return;
+    }
+    confirmedRef.current = false;
+  };
+
+  const showSummaryError = Boolean(formError && !Object.values(fieldErrors).includes(formError));
+
   const formContent = (
     <form
       ref={formRef}
+      noValidate
       action={action}
-      onSubmit={(event) => {
-        if (operation === "delete" && !confirmedRef.current) {
-          event.preventDefault();
-          return;
-        }
-        confirmedRef.current = false;
-      }}
+      onSubmit={validateFinanceSubmit}
       className="grid min-w-0 gap-4 rounded-xl border border-[var(--edge)] p-4 print:hidden"
     >
       <input type="hidden" name="operation" value={operation} />
-      <input type="hidden" name="kind" value={kind} />
+      {kind && <input type="hidden" name="kind" value={kind} />}
       <input type="hidden" name="requestId" value={requestId} />
       {record && (
         <>
@@ -200,19 +286,25 @@ export function FinanceForm({
         </div>
       )}
       {!!bookings.length && (
-        <>
+        <div>
           <SearchableCombobox
             label={tFinance("bookingPickerLabel")}
             value={bookingId}
             options={bookings}
             onChange={(id) => {
               setBookingId(id);
-              setOverrideDates({});
+              const next = bookings.find((b) => b.id === id);
+              if (next) {
+                setDateFrom(next.from);
+                setDateTo(next.to);
+              }
               setRequestId(crypto.randomUUID());
+              clearField("rentalId");
             }}
           />
           <input type="hidden" name="rentalId" value={bookingId} />
-        </>
+          <FieldError id={fieldErrorId("fin", "rentalId")} message={fieldErrors.rentalId} />
+        </div>
       )}
       {booking && (
         <div className="grid gap-2 text-sm sm:grid-cols-2">
@@ -233,9 +325,16 @@ export function FinanceForm({
             inputMode="decimal"
             pattern="^\d+(\.\d{1,3})?$"
             placeholder="0.000"
-            defaultValue={record?.amount}
+            value={amount}
+            onChange={(e) => {
+              setAmount(e.target.value);
+              clearField("amount");
+            }}
+            aria-invalid={Boolean(fieldErrors.amount)}
+            aria-describedby={fieldErrors.amount ? fieldErrorId("fin", "amount") : undefined}
             className="min-h-11 w-full rounded border border-[var(--edge)] bg-[var(--raised)] px-3 text-sm text-[var(--ink)]"
           />
+          <FieldError id={fieldErrorId("fin", "amount")} message={fieldErrors.amount} />
         </label>
       )}
       {fine && (
@@ -244,24 +343,38 @@ export function FinanceForm({
             <label className="grid min-w-0 gap-1 text-sm">
               {tFinance("dateFrom")}
               <input
-                key={`from-${bookingId}-${overrideDates.from ?? ""}`}
                 name="dateFrom"
                 type="datetime-local"
                 required
-                defaultValue={overrideDates.from ?? record?.from ?? booking?.from}
+                value={dateFrom}
+                onChange={(e) => {
+                  setDateFrom(e.target.value);
+                  clearField("dateFrom");
+                }}
+                aria-invalid={Boolean(fieldErrors.dateFrom)}
+                aria-describedby={
+                  fieldErrors.dateFrom ? fieldErrorId("fin", "dateFrom") : undefined
+                }
                 className="min-h-11 w-full rounded border border-[var(--edge)] bg-[var(--raised)] px-3 text-sm text-[var(--ink)]"
               />
+              <FieldError id={fieldErrorId("fin", "dateFrom")} message={fieldErrors.dateFrom} />
             </label>
             <label className="grid min-w-0 gap-1 text-sm">
               {tFinance("dateTo")}
               <input
-                key={`to-${bookingId}-${overrideDates.to ?? ""}`}
                 name="dateTo"
                 type="datetime-local"
                 required
-                defaultValue={overrideDates.to ?? record?.to ?? booking?.to}
+                value={dateTo}
+                onChange={(e) => {
+                  setDateTo(e.target.value);
+                  clearField("dateTo");
+                }}
+                aria-invalid={Boolean(fieldErrors.dateTo)}
+                aria-describedby={fieldErrors.dateTo ? fieldErrorId("fin", "dateTo") : undefined}
                 className="min-h-11 w-full rounded border border-[var(--edge)] bg-[var(--raised)] px-3 text-sm text-[var(--ink)]"
               />
+              <FieldError id={fieldErrorId("fin", "dateTo")} message={fieldErrors.dateTo} />
             </label>
           </div>
           <label className="grid min-w-0 gap-1 text-sm">
@@ -271,9 +384,16 @@ export function FinanceForm({
               required
               rows={3}
               maxLength={2000}
-              defaultValue={record?.details}
+              value={details}
+              onChange={(e) => {
+                setDetails(e.target.value);
+                clearField("details");
+              }}
+              aria-invalid={Boolean(fieldErrors.details)}
+              aria-describedby={fieldErrors.details ? fieldErrorId("fin", "details") : undefined}
               className="min-h-11 w-full rounded border border-[var(--edge)] bg-[var(--raised)] p-3 text-sm text-[var(--ink)]"
             />
+            <FieldError id={fieldErrorId("fin", "details")} message={fieldErrors.details} />
           </label>
         </>
       )}
@@ -283,21 +403,34 @@ export function FinanceForm({
             {tCommon("paymentMode")}
             <select
               name="method"
-              defaultValue={record?.method ?? "CASH"}
+              value={method}
+              onChange={(e) => {
+                setMethod(e.target.value);
+                clearField("method");
+              }}
+              aria-invalid={Boolean(fieldErrors.method)}
               className="min-h-11 w-full rounded border border-[var(--edge)] bg-[var(--raised)] px-3 text-sm text-[var(--ink)]"
             >
               <option value="CASH">{tStatus("CASH")}</option>
               <option value="CARD">{tStatus("CARD")}</option>
               <option value="BANK_TRANSFER">{tStatus("BANK_TRANSFER")}</option>
             </select>
+            <FieldError id={fieldErrorId("fin", "method")} message={fieldErrors.method} />
           </label>
           <label className="grid min-w-0 gap-1 text-sm">
             {tCommon("reference")}
             <input
               name="reference"
               maxLength={120}
+              value={reference}
+              onChange={(e) => {
+                setReference(e.target.value);
+                clearField("reference");
+              }}
+              aria-invalid={Boolean(fieldErrors.reference)}
               className="min-h-11 w-full rounded border border-[var(--edge)] bg-[var(--raised)] px-3 text-sm text-[var(--ink)]"
             />
+            <FieldError id={fieldErrorId("fin", "reference")} message={fieldErrors.reference} />
           </label>
         </div>
       )}
@@ -309,9 +442,16 @@ export function FinanceForm({
             rows={2}
             maxLength={1000}
             required={operation === "correction" || operation === "refund"}
-            defaultValue={record?.remarks}
+            value={remarks}
+            onChange={(e) => {
+              setRemarks(e.target.value);
+              clearField("remarks");
+            }}
+            aria-invalid={Boolean(fieldErrors.remarks)}
+            aria-describedby={fieldErrors.remarks ? fieldErrorId("fin", "remarks") : undefined}
             className="min-h-11 w-full rounded border border-[var(--edge)] bg-[var(--raised)] p-3 text-sm text-[var(--ink)]"
           />
+          <FieldError id={fieldErrorId("fin", "remarks")} message={fieldErrors.remarks} />
         </label>
       )}
       {(operation === "edit" || operation === "delete") && (
@@ -321,16 +461,26 @@ export function FinanceForm({
             name="reason"
             required
             maxLength={1000}
+            value={reason}
+            onChange={(e) => {
+              setReason(e.target.value);
+              clearField("reason");
+            }}
+            aria-invalid={Boolean(fieldErrors.reason)}
+            aria-describedby={fieldErrors.reason ? fieldErrorId("fin", "reason") : undefined}
             className="min-h-11 w-full rounded border border-[var(--edge)] bg-[var(--raised)] px-3 text-sm text-[var(--ink)]"
           />
+          <FieldError id={fieldErrorId("fin", "reason")} message={fieldErrors.reason} />
         </label>
       )}
-      {state.error && (
+      {showSummaryError && (
         <p role="alert" className="text-red-400">
-          {translateValidation(tRoot, state.error)}
+          {translateValidation(tRoot, formError)}
         </p>
       )}
-      {state.message && <p role="status">{translateValidation(tRoot, state.message)}</p>}
+      {!formError && state.message && (
+        <p role="status">{translateValidation(tRoot, state.message)}</p>
+      )}
       {operation === "delete" ? (
         <ConfirmDialog
           title={tFinance("deleteLegalFine")}
@@ -345,9 +495,9 @@ export function FinanceForm({
           trigger={
             <button
               type="button"
-              disabled={pending}
+              disabled={pending || !!state.message}
               onClick={(event) => {
-                if (formRef.current && !formRef.current.reportValidity()) {
+                if (!runValidation()) {
                   event.preventDefault();
                 }
               }}

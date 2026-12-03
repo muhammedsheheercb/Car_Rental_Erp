@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { db } from "@/db/client";
@@ -8,9 +8,11 @@ import { fleetAlertSettings } from "@/features/maintenance/settings";
 import { formatOmanDateTime } from "@/features/rentals/booking-calculations";
 import { requirePagePermission } from "@/lib/auth";
 import { translateStatus } from "@/lib/i18n-helpers";
+import { isValidIsoDateString } from "@/lib/validation";
 
 const PAGE_SIZE = 15;
 const UUID_RE = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const EXPIRY_STATUSES = ["Expired", "Expiring Soon", "Valid", "Not configured"] as const;
 
 export default async function ExpiryPage({
   params,
@@ -36,15 +38,18 @@ export default async function ExpiryPage({
     getTranslations("common"),
     getTranslations("status"),
   ]);
-  const q = query.q?.trim() ?? "";
-  const status = query.status ?? "";
+  const q = (query.q ?? "").trim().slice(0, 120);
+  const status = EXPIRY_STATUSES.includes((query.status ?? "") as (typeof EXPIRY_STATUSES)[number])
+    ? (query.status as (typeof EXPIRY_STATUSES)[number])
+    : "";
   const branchFilter = query.branch && UUID_RE.test(query.branch) ? query.branch : "";
   const docType = ["all", "mulkiya", "insurance"].includes(query.docType ?? "")
     ? (query.docType as "all" | "mulkiya" | "insurance")
     : "all";
-  const from = query.from && /^\d{4}-\d{2}-\d{2}$/.test(query.from) ? query.from : "";
-  const to = query.to && /^\d{4}-\d{2}-\d{2}$/.test(query.to) ? query.to : "";
-  const page = Math.max(1, Number.parseInt(query.page ?? "1", 10) || 1);
+  let from = query.from && isValidIsoDateString(query.from) ? query.from : "";
+  let to = query.to && isValidIsoDateString(query.to) ? query.to : "";
+  if (from && to && from > to) [from, to] = [to, from];
+  const page = Math.min(100000, Math.max(1, Number.parseInt(query.page ?? "1", 10) || 1));
 
   const [policy, rows, branchOptions] = await Promise.all([
     fleetAlertSettings(),
@@ -62,7 +67,11 @@ export default async function ExpiryPage({
       .where(
         and(
           eq(vehicles.isActive, true),
-          actor.role === "SUPER_ADMIN" ? undefined : inArray(vehicles.branchId, actor.branchIds),
+          actor.role === "SUPER_ADMIN"
+            ? undefined
+            : actor.branchIds.length
+              ? inArray(vehicles.branchId, actor.branchIds)
+              : sql`false`,
           branchFilter ? eq(vehicles.branchId, branchFilter) : undefined,
         ),
       ),
@@ -72,7 +81,11 @@ export default async function ExpiryPage({
       .where(
         and(
           eq(branches.isActive, true),
-          actor.role === "SUPER_ADMIN" ? undefined : inArray(branches.id, actor.branchIds),
+          actor.role === "SUPER_ADMIN"
+            ? undefined
+            : actor.branchIds.length
+              ? inArray(branches.id, actor.branchIds)
+              : sql`false`,
         ),
       )
       .orderBy(asc(branches.name)),
@@ -146,11 +159,15 @@ export default async function ExpiryPage({
         </p>
       </div>
 
-      <form className="grid gap-3 rounded-2xl border border-[var(--edge)] bg-[var(--surface)] p-4 sm:grid-cols-2 lg:grid-cols-4">
+      <form
+        key={`${q}|${status}|${branchFilter}|${docType}|${from}|${to}`}
+        className="grid gap-3 rounded-2xl border border-[var(--edge)] bg-[var(--surface)] p-4 sm:grid-cols-2 lg:grid-cols-4"
+      >
         <label className="text-xs text-[var(--muted)]">
           {tCommon("search")}
           <input
             name="q"
+            maxLength={120}
             className="mt-1 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-[var(--raised)] px-3 text-sm text-[var(--ink)]"
             defaultValue={q}
             placeholder={tExpiry("searchPlaceholder")}

@@ -9,13 +9,17 @@ import {
   deleteBookingAction,
   updateBookingAction,
 } from "@/app/[locale]/(protected)/rentals/actions";
+import { FieldError, fieldErrorId } from "@/components/field-error";
 import {
   calculateExpectedReturn,
   formatOmanDateTime,
   parseOmanDateTime,
   type RentalPeriod,
 } from "@/features/rentals/booking-calculations";
+import { bookingUpdateSchema, checkoutSchema } from "@/features/rentals/schemas";
 import { translateStatus, translateValidation } from "@/lib/i18n-helpers";
+import { useFormValidation } from "@/lib/use-form-validation";
+import { parseStrictIntegerValue } from "@/lib/validation-primitives";
 import { ConfirmDialog } from "./confirm-dialog";
 import { useToast } from "./toast";
 
@@ -67,19 +71,23 @@ export function BookingRowActions({
   const [freeKm, setFreeKm] = useState(String(booking.freeKm));
   const [openKm, setOpenKm] = useState(booking.openKm);
   const [notes, setNotes] = useState(booking.notes);
-  const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
   const [deleting, setDeleting] = useState(false);
   const { show } = useToast();
   const router = useRouter();
+  const { fieldErrors, formError, clearField, resetErrors, setErrors, validate } =
+    useFormValidation();
 
+  const parsedDuration = parseStrictIntegerValue(duration, 1, 365);
   let previewExpectedReturn = "";
-  try {
-    previewExpectedReturn = formatOmanDateTime(
-      calculateExpectedReturn(parseOmanDateTime(startsAt), period, Number(duration)),
-    );
-  } catch {
-    /* incomplete input */
+  if (parsedDuration !== null) {
+    try {
+      previewExpectedReturn = formatOmanDateTime(
+        calculateExpectedReturn(parseOmanDateTime(startsAt), period, parsedDuration),
+      );
+    } catch {
+      /* incomplete input */
+    }
   }
 
   const openEdit = () => {
@@ -92,34 +100,87 @@ export function BookingRowActions({
     setFreeKm(String(booking.freeKm));
     setOpenKm(booking.openKm);
     setNotes(booking.notes);
-    setError("");
+    resetErrors();
     setEditing(true);
   };
 
   const submitEdit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setError("");
+    const raw = {
+      rentalId: booking.id,
+      pickupBranchId,
+      returnBranchId,
+      freeKm,
+      openKm: openKm ? "on" : undefined,
+      notes,
+      ...(booking.status === "RESERVED"
+        ? {
+            startsAt,
+            pricingPeriod: period,
+            rentDuration: duration,
+            pickupOdometerKm,
+          }
+        : {}),
+    };
+    const check = validate(
+      bookingUpdateSchema,
+      raw,
+      "Check the booking details and try again.",
+      event.currentTarget,
+    );
+    if (!check.ok) return;
+
+    if (booking.status === "RESERVED") {
+      if (!check.data.startsAt) {
+        const msg = "Pickup date and time is required.";
+        setErrors(msg, { startsAt: msg });
+        return;
+      }
+      const originalStart = formatOmanDateTime(new Date(booking.startsAtIso));
+      if (startsAt !== originalStart && check.data.startsAt.getTime() < Date.now() - 15 * 60_000) {
+        const msg = "Pickup date and time cannot be in the past.";
+        setErrors(msg, { startsAt: msg });
+        return;
+      }
+      if (check.data.rentDuration === undefined || !previewExpectedReturn) {
+        const msg = "Duration must be between 1 and 365.";
+        setErrors(msg, { rentDuration: msg });
+        return;
+      }
+      if (check.data.pickupOdometerKm === undefined) {
+        const msg = "Enter a valid starting odometer reading.";
+        setErrors(msg, { pickupOdometerKm: msg });
+        return;
+      }
+      if (check.data.pickupOdometerKm < booking.pickupOdometerKm) {
+        const msg = "Starting km cannot be less than vehicle odometer.";
+        setErrors(msg, { pickupOdometerKm: msg });
+        return;
+      }
+    }
+
     const formData = new FormData();
     formData.set("rentalId", booking.id);
-    formData.set("pickupBranchId", pickupBranchId);
-    formData.set("returnBranchId", returnBranchId);
-    formData.set("freeKm", freeKm);
-    if (openKm) formData.set("openKm", "on");
-    formData.set("notes", notes.trim());
+    formData.set("pickupBranchId", check.data.pickupBranchId);
+    formData.set("returnBranchId", check.data.returnBranchId);
+    formData.set("freeKm", String(check.data.freeKm));
+    if (check.data.openKm) formData.set("openKm", "on");
+    formData.set("notes", check.data.notes ?? "");
     if (booking.status === "RESERVED") {
       formData.set("startsAt", startsAt);
       formData.set("pricingPeriod", period);
-      formData.set("rentDuration", duration);
-      formData.set("pickupOdometerKm", pickupOdometerKm);
+      formData.set("rentDuration", String(check.data.rentDuration));
+      formData.set("pickupOdometerKm", String(check.data.pickupOdometerKm));
     }
     startTransition(async () => {
       const result = await updateBookingAction(formData);
       if (!result.ok) {
-        setError(translateValidation(t, result.message));
-        show(result.message, "error", `booking-edit-${booking.id}`);
+        setErrors(result.message, result.fieldErrors ?? {});
+        show(result.message, "error", `booking-edit-${booking.id}-${Date.now()}`);
         return;
       }
-      show(result.message, "success", `booking-edit-${booking.id}`);
+      show(result.message, "success", `booking-edit-${booking.id}-${Date.now()}`);
+      resetErrors();
       setEditing(false);
       router.refresh();
     });
@@ -127,19 +188,27 @@ export function BookingRowActions({
 
   const submitStartRental = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setError("");
-    if (!/^\d+$/.test(startKm.trim())) {
-      setError(translateValidation(t, "Enter a valid starting odometer reading."));
+    const check = validate(
+      checkoutSchema,
+      { rentalId: booking.id, startingKm: startKm },
+      "Enter a valid starting odometer reading.",
+      event.currentTarget,
+    );
+    if (!check.ok) return;
+    if (check.data.startingKm < booking.pickupOdometerKm) {
+      const msg = "Starting km cannot be less than vehicle odometer.";
+      setErrors(msg, { startingKm: msg });
       return;
     }
     startTransition(async () => {
-      const result = await activateBookingAction(booking.id, Number(startKm.trim()));
+      const result = await activateBookingAction(booking.id, check.data.startingKm);
       if (!result.ok) {
-        setError(translateValidation(t, result.message));
-        show(result.message, "error", `booking-start-${booking.id}`);
+        setErrors(result.message, result.fieldErrors ?? {});
+        show(result.message, "error", `booking-start-${booking.id}-${Date.now()}`);
         return;
       }
-      show(result.message, "success", `booking-start-${booking.id}`);
+      show(result.message, "success", `booking-start-${booking.id}-${Date.now()}`);
+      resetErrors();
       setStarting(false);
       router.refresh();
     });
@@ -158,6 +227,7 @@ export function BookingRowActions({
   };
 
   const editable = canUpdate && ["RESERVED", "ACTIVE"].includes(booking.status);
+  const showSummaryError = Boolean(formError && !Object.values(fieldErrors).includes(formError));
 
   return (
     <>
@@ -181,7 +251,7 @@ export function BookingRowActions({
             type="button"
             onClick={() => {
               setStartKm(String(booking.pickupOdometerKm));
-              setError("");
+              resetErrors();
               setStarting(true);
             }}
             className="min-h-9 rounded-lg bg-[var(--accent)] px-2.5 font-semibold text-black"
@@ -231,6 +301,7 @@ export function BookingRowActions({
           className="fixed inset-0 z-50 grid place-items-end bg-black/75 sm:place-items-center sm:p-4"
         >
           <form
+            noValidate
             onSubmit={submitStartRental}
             onMouseDown={(event) => event.stopPropagation()}
             className="w-full rounded-t-2xl border border-[var(--edge)] bg-[var(--raised)] p-5 text-start sm:max-w-md sm:rounded-2xl sm:p-6"
@@ -245,18 +316,33 @@ export function BookingRowActions({
             <label className="mt-4 block text-sm">
               {tRentals("startingOdometer")}
               <input
+                name="startingKm"
                 value={startKm}
-                onChange={(e) => setStartKm(e.target.value)}
+                onChange={(e) => {
+                  setStartKm(e.target.value);
+                  clearField("startingKm");
+                }}
                 type="text"
                 inputMode="numeric"
                 pattern="[0-9]+"
+                maxLength={10}
+                aria-invalid={Boolean(fieldErrors.startingKm)}
+                aria-describedby={
+                  fieldErrors.startingKm
+                    ? fieldErrorId(`start-${booking.id}`, "startingKm")
+                    : undefined
+                }
                 required
                 className="mt-2 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-black/20 px-3"
               />
+              <FieldError
+                id={fieldErrorId(`start-${booking.id}`, "startingKm")}
+                message={fieldErrors.startingKm}
+              />
             </label>
-            {error && (
-              <p role="alert" className="mt-3 text-sm text-red-300">
-                {error}
+            {showSummaryError && (
+              <p role="alert" className="mt-3 text-sm text-red-400">
+                {translateValidation(t, formError)}
               </p>
             )}
             <div className="mt-5 flex justify-end gap-2">
@@ -289,6 +375,7 @@ export function BookingRowActions({
           className="fixed inset-0 z-50 grid place-items-end bg-black/75 sm:place-items-center sm:p-4"
         >
           <form
+            noValidate
             onSubmit={submitEdit}
             onMouseDown={(event) => event.stopPropagation()}
             className="max-h-[calc(100dvh-.5rem)] w-full overflow-y-auto rounded-t-2xl border border-[var(--edge)] bg-[var(--raised)] text-start sm:max-h-[90vh] sm:max-w-2xl sm:rounded-2xl"
@@ -322,11 +409,25 @@ export function BookingRowActions({
                   <label className="block text-sm">
                     {tRentals("pickupDateTime")}
                     <input
+                      name="startsAt"
                       type="datetime-local"
                       value={startsAt}
-                      onChange={(e) => setStartsAt(e.target.value)}
+                      onChange={(e) => {
+                        setStartsAt(e.target.value);
+                        clearField("startsAt");
+                      }}
+                      aria-invalid={Boolean(fieldErrors.startsAt)}
+                      aria-describedby={
+                        fieldErrors.startsAt
+                          ? fieldErrorId(`bk-${booking.id}`, "startsAt")
+                          : undefined
+                      }
                       required
                       className="mt-2 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-black/20 px-3"
+                    />
+                    <FieldError
+                      id={fieldErrorId(`bk-${booking.id}`, "startsAt")}
+                      message={fieldErrors.startsAt}
                     />
                   </label>
                   <label className="block text-sm">
@@ -341,8 +442,12 @@ export function BookingRowActions({
                   <label className="block text-sm">
                     {tRentals("rentalCategory")}
                     <select
+                      name="pricingPeriod"
                       value={period}
-                      onChange={(e) => setPeriod(e.target.value as RentalPeriod)}
+                      onChange={(e) => {
+                        setPeriod(e.target.value as RentalPeriod);
+                        clearField("pricingPeriod");
+                      }}
                       className="mt-2 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-black/20 px-3"
                     >
                       <option value="DAILY">{tStatus("DAILY")}</option>
@@ -360,20 +465,40 @@ export function BookingRowActions({
                             : tCommon("calendarMonths"),
                     })}
                     <input
+                      name="rentDuration"
                       type="text"
                       inputMode="numeric"
                       pattern="[0-9]+"
+                      maxLength={3}
+                      aria-invalid={Boolean(fieldErrors.rentDuration) || parsedDuration === null}
+                      aria-describedby={
+                        fieldErrors.rentDuration
+                          ? fieldErrorId(`bk-${booking.id}`, "rentDuration")
+                          : undefined
+                      }
                       value={duration}
-                      onChange={(e) => setDuration(e.target.value)}
+                      onChange={(e) => {
+                        setDuration(e.target.value);
+                        clearField("rentDuration");
+                      }}
                       required
                       className="mt-2 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-black/20 px-3"
+                    />
+                    <FieldError
+                      id={fieldErrorId(`bk-${booking.id}`, "rentDuration")}
+                      message={fieldErrors.rentDuration}
                     />
                   </label>
                   <label className="block text-sm">
                     {tRentals("pickupBranch")}
                     <select
+                      name="pickupBranchId"
                       value={pickupBranchId}
-                      onChange={(e) => setPickupBranchId(e.target.value)}
+                      onChange={(e) => {
+                        setPickupBranchId(e.target.value);
+                        clearField("pickupBranchId");
+                      }}
+                      aria-invalid={Boolean(fieldErrors.pickupBranchId)}
                       className="mt-2 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-black/20 px-3"
                     >
                       {branches.map((b) => (
@@ -382,17 +507,36 @@ export function BookingRowActions({
                         </option>
                       ))}
                     </select>
+                    <FieldError
+                      id={fieldErrorId(`bk-${booking.id}`, "pickupBranchId")}
+                      message={fieldErrors.pickupBranchId}
+                    />
                   </label>
                   <label className="block text-sm">
                     {tRentals("startingKm")}
                     <input
+                      name="pickupOdometerKm"
                       type="text"
                       inputMode="numeric"
                       pattern="[0-9]+"
+                      maxLength={10}
                       value={pickupOdometerKm}
-                      onChange={(e) => setPickupOdometerKm(e.target.value)}
+                      onChange={(e) => {
+                        setPickupOdometerKm(e.target.value);
+                        clearField("pickupOdometerKm");
+                      }}
+                      aria-invalid={Boolean(fieldErrors.pickupOdometerKm)}
+                      aria-describedby={
+                        fieldErrors.pickupOdometerKm
+                          ? fieldErrorId(`bk-${booking.id}`, "pickupOdometerKm")
+                          : undefined
+                      }
                       required
                       className="mt-2 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-black/20 px-3"
+                    />
+                    <FieldError
+                      id={fieldErrorId(`bk-${booking.id}`, "pickupOdometerKm")}
+                      message={fieldErrors.pickupOdometerKm}
                     />
                   </label>
                 </>
@@ -405,8 +549,13 @@ export function BookingRowActions({
               <label className="block text-sm">
                 {tRentals("returnBranch")}
                 <select
+                  name="returnBranchId"
                   value={returnBranchId}
-                  onChange={(e) => setReturnBranchId(e.target.value)}
+                  onChange={(e) => {
+                    setReturnBranchId(e.target.value);
+                    clearField("returnBranchId");
+                  }}
+                  aria-invalid={Boolean(fieldErrors.returnBranchId)}
                   className="mt-2 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-black/20 px-3"
                 >
                   {branches.map((b) => (
@@ -415,18 +564,35 @@ export function BookingRowActions({
                     </option>
                   ))}
                 </select>
+                <FieldError
+                  id={fieldErrorId(`bk-${booking.id}`, "returnBranchId")}
+                  message={fieldErrors.returnBranchId}
+                />
               </label>
 
               <label className="block text-sm">
                 {tRentals("additionalFreeKm")}
                 <input
+                  name="freeKm"
                   type="text"
                   inputMode="numeric"
                   pattern="[0-9]+"
+                  maxLength={10}
                   value={freeKm}
-                  onChange={(e) => setFreeKm(e.target.value)}
+                  onChange={(e) => {
+                    setFreeKm(e.target.value);
+                    clearField("freeKm");
+                  }}
+                  aria-invalid={Boolean(fieldErrors.freeKm)}
+                  aria-describedby={
+                    fieldErrors.freeKm ? fieldErrorId(`bk-${booking.id}`, "freeKm") : undefined
+                  }
                   required
                   className="mt-2 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-black/20 px-3"
+                />
+                <FieldError
+                  id={fieldErrorId(`bk-${booking.id}`, "freeKm")}
+                  message={fieldErrors.freeKm}
                 />
               </label>
 
@@ -442,17 +608,26 @@ export function BookingRowActions({
               <label className="block text-sm sm:col-span-2">
                 {tCommon("remarksNotes")}
                 <textarea
+                  name="notes"
                   value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
+                  onChange={(e) => {
+                    setNotes(e.target.value);
+                    clearField("notes");
+                  }}
                   rows={2}
                   maxLength={1000}
+                  aria-invalid={Boolean(fieldErrors.notes)}
                   className="mt-2 w-full rounded-lg border border-[var(--edge)] bg-black/20 p-3"
+                />
+                <FieldError
+                  id={fieldErrorId(`bk-${booking.id}`, "notes")}
+                  message={fieldErrors.notes}
                 />
               </label>
 
-              {error && (
-                <p role="alert" className="text-sm text-red-300 sm:col-span-2">
-                  {error}
+              {showSummaryError && (
+                <p role="alert" className="text-sm text-red-400 sm:col-span-2">
+                  {translateValidation(t, formError)}
                 </p>
               )}
             </div>
@@ -468,7 +643,7 @@ export function BookingRowActions({
               </button>
               <button
                 type="submit"
-                disabled={pending}
+                disabled={pending || (booking.status === "RESERVED" && !previewExpectedReturn)}
                 className="min-h-11 rounded-lg bg-[var(--accent)] px-5 text-sm font-semibold text-black disabled:opacity-60"
               >
                 {pending ? tCommon("saving") : tRentals("saveBookingChanges")}

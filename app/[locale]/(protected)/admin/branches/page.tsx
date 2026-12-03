@@ -1,4 +1,4 @@
-import { desc, inArray } from "drizzle-orm";
+import { desc, inArray, sql } from "drizzle-orm";
 import { getTranslations } from "next-intl/server";
 import { BranchActions } from "@/components/branch-actions";
 import { BranchCodePreview } from "@/components/branch-code-preview";
@@ -17,7 +17,13 @@ export default async function BranchesPage({ params }: { params: Promise<{ local
     db
       .select()
       .from(branches)
-      .where(actor.role === "SUPER_ADMIN" ? undefined : inArray(branches.id, actor.branchIds))
+      .where(
+        actor.role === "SUPER_ADMIN"
+          ? undefined
+          : actor.branchIds.length
+            ? inArray(branches.id, actor.branchIds)
+            : sql`false`,
+      )
       .orderBy(desc(branches.createdAt)),
   ]);
   return (
@@ -97,6 +103,7 @@ export default async function BranchesPage({ params }: { params: Promise<{ local
       {actor.role === "SUPER_ADMIN" && (
         <TrimmedForm
           action={createBranchAction}
+          schemaName="branchCreate"
           className="h-fit rounded-2xl border border-[var(--edge)] bg-[var(--surface)] p-5"
         >
           <h2 className="font-semibold">{tAdmin("newBranch")}</h2>
@@ -106,6 +113,8 @@ export default async function BranchesPage({ params }: { params: Promise<{ local
             <input
               name="location"
               required
+              minLength={2}
+              maxLength={120}
               className="mt-2 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-black/20 px-3"
             />
           </label>

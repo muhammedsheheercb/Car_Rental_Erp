@@ -28,7 +28,12 @@ export function OmanDateTimePicker({
   value,
   onChange,
   min,
+  max,
   required = false,
+  disabled = false,
+  readOnly = false,
+  ariaInvalid,
+  ariaDescribedBy,
 }: {
   id: string;
   name?: string;
@@ -36,7 +41,12 @@ export function OmanDateTimePicker({
   value: string;
   onChange: (value: string) => void;
   min?: string;
+  max?: string;
   required?: boolean;
+  disabled?: boolean;
+  readOnly?: boolean;
+  ariaInvalid?: boolean;
+  ariaDescribedBy?: string;
 }) {
   const tCommon = useTranslations("common");
   const tCal = useTranslations("calendar");
@@ -46,7 +56,21 @@ export function OmanDateTimePicker({
   const parsed = parseParts(value);
   const parsedHour = parsed?.hour;
   const parsedMinute = parsed?.minute;
+  const minParts = parseParts(min ?? "");
+  const maxParts = parseParts(max ?? "");
   const minDateStr = min && /^\d{4}-\d{2}-\d{2}/.test(min) ? min.slice(0, 10) : "";
+  const maxDateStr = max && /^\d{4}-\d{2}-\d{2}/.test(max) ? max.slice(0, 10) : "";
+
+  const clampValue = (candidate: string) => {
+    let next = candidate;
+    if (min && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(min) && next < min) {
+      next = min;
+    }
+    if (max && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(max) && next > max) {
+      next = max;
+    }
+    return next;
+  };
 
   const [todayStr, setTodayStr] = useState("");
   const [viewYear, setViewYear] = useState(() => parsed?.year ?? 2026);
@@ -126,18 +150,29 @@ export function OmanDateTimePicker({
 
   const pickDate = (day: number) => {
     const nextDate = `${viewYear}-${pad2(viewMonth + 1)}-${pad2(day)}`;
-    onChange(`${nextDate}T${hour}:${minute}`);
+    const clamped = clampValue(`${nextDate}T${hour}:${minute}`);
+    const parts = parseParts(clamped);
+    if (parts) {
+      setHour(parts.hour);
+      setMinute(parts.minute);
+    }
+    onChange(clamped);
   };
 
   const handleTimeChange = (nextHour: string, nextMinute: string) => {
-    setHour(nextHour);
-    setMinute(nextMinute);
-    const activeDate = parsed?.dateStr ?? (minDateStr > todayStr ? minDateStr : todayStr);
-    onChange(`${activeDate}T${nextHour}:${nextMinute}`);
+    const activeDate =
+      parsed?.dateStr ??
+      (minDateStr > todayStr ? minDateStr : todayStr) ??
+      `${viewYear}-${pad2(viewMonth + 1)}-01`;
+    const clamped = clampValue(`${activeDate}T${nextHour}:${nextMinute}`);
+    const parts = parseParts(clamped);
+    setHour(parts?.hour ?? nextHour);
+    setMinute(parts?.minute ?? nextMinute);
+    onChange(clamped);
   };
 
   const pickNowOman = () => {
-    const current = formatOmanDateTime(new Date());
+    const current = clampValue(formatOmanDateTime(new Date()));
     const parts = parseParts(current);
     if (parts) {
       setViewYear(parts.year);
@@ -148,6 +183,10 @@ export function OmanDateTimePicker({
     onChange(current);
   };
 
+  const activeDateStr = parsed?.dateStr ?? "";
+  const isMinDate = Boolean(minParts && activeDateStr === minParts.dateStr);
+  const isMaxDate = Boolean(maxParts && activeDateStr === maxParts.dateStr);
+
   return (
     <div ref={wrapperRef} className="relative grid min-w-0 gap-1 text-sm">
       <label htmlFor={id}>{label}</label>
@@ -156,18 +195,24 @@ export function OmanDateTimePicker({
           id={id}
           name={name}
           required={required}
+          disabled={disabled}
+          readOnly={readOnly}
           type="datetime-local"
           min={min}
+          max={max}
+          aria-invalid={ariaInvalid || undefined}
+          aria-describedby={ariaDescribedBy}
           value={value}
           onChange={(event) => onChange(event.target.value)}
           className="calendar-input min-h-11 min-w-0 w-full border border-[var(--edge)] bg-[var(--raised)] px-3 pe-12"
         />
         <button
           type="button"
+          disabled={disabled || readOnly}
           aria-label={tCommon("openCalendarFor", { label })}
           aria-expanded={open}
           onClick={() => setOpen((prev) => !prev)}
-          className="absolute inset-y-0 end-0 grid w-11 place-items-center text-[var(--ink)] hover:text-[var(--accent-ink)] focus-visible:text-[var(--accent-ink)]"
+          className="absolute inset-y-0 end-0 grid w-11 place-items-center text-[var(--ink)] hover:text-[var(--accent-ink)] focus-visible:text-[var(--accent-ink)] disabled:opacity-45"
         >
           <svg
             aria-hidden="true"
@@ -223,7 +268,9 @@ export function OmanDateTimePicker({
               const cellStr = key;
               const isSelected = parsed?.dateStr === cellStr;
               const isToday = todayStr === cellStr;
-              const isDisabled = Boolean(minDateStr && cellStr < minDateStr);
+              const isDisabled = Boolean(
+                (minDateStr && cellStr < minDateStr) || (maxDateStr && cellStr > maxDateStr),
+              );
               return (
                 <button
                   key={cellStr}
@@ -254,7 +301,14 @@ export function OmanDateTimePicker({
                 className="min-h-9 flex-1 rounded-lg border border-[var(--edge)] bg-[var(--surface)] px-2 text-xs"
               >
                 {Array.from({ length: 24 }, (_, h) => pad2(h)).map((h) => (
-                  <option key={h} value={h}>
+                  <option
+                    key={h}
+                    value={h}
+                    disabled={
+                      Boolean(isMinDate && minParts && h < minParts.hour) ||
+                      Boolean(isMaxDate && maxParts && h > maxParts.hour)
+                    }
+                  >
                     {h}
                   </option>
                 ))}
@@ -267,7 +321,18 @@ export function OmanDateTimePicker({
                 className="min-h-9 flex-1 rounded-lg border border-[var(--edge)] bg-[var(--surface)] px-2 text-xs"
               >
                 {minuteOptions.map((m) => (
-                  <option key={m} value={m}>
+                  <option
+                    key={m}
+                    value={m}
+                    disabled={
+                      Boolean(
+                        isMinDate && minParts && hour === minParts.hour && m < minParts.minute,
+                      ) ||
+                      Boolean(
+                        isMaxDate && maxParts && hour === maxParts.hour && m > maxParts.minute,
+                      )
+                    }
+                  >
                     {m}
                   </option>
                 ))}

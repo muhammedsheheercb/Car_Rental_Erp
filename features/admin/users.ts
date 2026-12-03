@@ -25,6 +25,7 @@ export function canManageUserTarget(
 ): boolean {
   if (actor.role === "SUPER_ADMIN") return true;
   if (target.role === "SUPER_ADMIN") return false;
+  if (actor.role === "USER" && target.role !== "USER") return false;
   if (target.id === actor.id) return false;
   if (!target.branchIds.length) return false;
   const actorBranches = new Set(actor.branchIds);
@@ -34,23 +35,29 @@ export function canManageUserTarget(
 export function validateUserAssignment(
   actor: UserManagementActor,
   input: { role: UserRole; branchIds: string[]; permissions?: readonly string[] },
-): { ok: true } | { ok: false; message: string } {
+): { ok: true } | { ok: false; message: string; field: "role" | "branchIds" | "permissions" } {
   const allowed = allowedRolesForActor(actor.role);
   if (!allowed.includes(input.role)) {
     return {
       ok: false,
+      field: "role",
       message: "You do not have permission to assign the selected role.",
     };
   }
   const uniqueBranches = [...new Set(input.branchIds)];
+  if (input.role !== "SUPER_ADMIN" && !uniqueBranches.length) {
+    return {
+      ok: false,
+      field: "branchIds",
+      message: "Assign at least one permitted branch.",
+    };
+  }
   if (actor.role !== "SUPER_ADMIN") {
-    if (!uniqueBranches.length) {
-      return { ok: false, message: "Assign at least one permitted branch." };
-    }
     const actorBranches = new Set(actor.branchIds);
     if (uniqueBranches.some((branchId) => !actorBranches.has(branchId))) {
       return {
         ok: false,
+        field: "branchIds",
         message: "You can only assign users to branches within your access scope.",
       };
     }
@@ -60,6 +67,7 @@ export function validateUserAssignment(
       if (input.permissions.some((permission) => !actorPermissions.has(permission))) {
         return {
           ok: false,
+          field: "permissions",
           message: "You can only grant permissions that are assigned to your own account.",
         };
       }

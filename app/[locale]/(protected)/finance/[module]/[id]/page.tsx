@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
@@ -8,6 +8,7 @@ import { db } from "@/db/client";
 import { financeFines, legalFineHistory, paymentCorrections, payments, users } from "@/db/schema";
 import { bookingOption, bookingRows, financeModules } from "@/features/finance/queries";
 import { totals } from "@/features/finance/service";
+import { omrInput } from "@/features/invoices/calculations";
 import { formatOmanDateTime } from "@/features/rentals/booking-calculations";
 import { formatOMR } from "@/features/rentals/calculations";
 import { can, requirePagePermission } from "@/lib/auth";
@@ -40,7 +41,9 @@ export default async function RecordPage({
             eq(financeFines.kind, config.kind as "LEGAL" | "NORMAL"),
             actor.role === "SUPER_ADMIN"
               ? undefined
-              : inArray(financeFines.branchId, actor.branchIds),
+              : actor.branchIds.length
+                ? inArray(financeFines.branchId, actor.branchIds)
+                : sql`false`,
           ),
         )
     : await db
@@ -52,7 +55,11 @@ export default async function RecordPage({
             module === "receipts"
               ? inArray(payments.kind, ["RECEIPT", "ADVANCE", "REVERSAL"])
               : eq(payments.kind, config.kind as "ADVANCE" | "RECEIPT" | "PAYBACK"),
-            actor.role === "SUPER_ADMIN" ? undefined : inArray(payments.branchId, actor.branchIds),
+            actor.role === "SUPER_ADMIN"
+              ? undefined
+              : actor.branchIds.length
+                ? inArray(payments.branchId, actor.branchIds)
+                : sql`false`,
           ),
         );
   if (!record?.rentalId) notFound();
@@ -174,7 +181,7 @@ export default async function RecordPage({
               operation="correction"
               record={{
                 id,
-                amount: (record.amountBaisa / 1000).toFixed(3),
+                amount: omrInput(record.amountBaisa),
                 method: "method" in record ? record.method : undefined,
               }}
             />
@@ -190,7 +197,7 @@ export default async function RecordPage({
                 kind="LEGAL"
                 record={{
                   id,
-                  amount: (record.amountBaisa / 1000).toFixed(3),
+                  amount: omrInput(record.amountBaisa),
                   details: record.details,
                   remarks: record.remarks ?? "",
                   from: formatOmanDateTime(record.dateFrom),

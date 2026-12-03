@@ -9,9 +9,12 @@ export function CalendarInput({
   value,
   onChange,
   min,
+  max,
   required = false,
   disabled = false,
   readOnly = false,
+  ariaInvalid,
+  ariaDescribedBy,
   className = "",
   wrapperClassName = "mt-2",
 }: {
@@ -21,9 +24,12 @@ export function CalendarInput({
   value: string;
   onChange: (value: string) => void;
   min?: string;
+  max?: string;
   required?: boolean;
   disabled?: boolean;
   readOnly?: boolean;
+  ariaInvalid?: boolean;
+  ariaDescribedBy?: string;
   className?: string;
   wrapperClassName?: string;
 }) {
@@ -55,6 +61,9 @@ export function CalendarInput({
         readOnly={readOnly}
         type={type}
         min={min}
+        max={max}
+        aria-invalid={ariaInvalid || undefined}
+        aria-describedby={ariaDescribedBy}
         value={value}
         onChange={(event) => onChange(event.target.value)}
         className={`calendar-input min-h-11 w-full rounded-lg border border-[var(--edge)] bg-[var(--raised)] px-3 pe-12 text-[var(--ink)] ${className}`}

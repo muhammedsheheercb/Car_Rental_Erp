@@ -2,10 +2,23 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import {
+  createUrlSyncGuard,
+  hasSearchParamChanges,
+  useDebouncedCallback,
+} from "@/lib/use-debounced-callback";
 
 type Option = { id: string; name: string };
 type ModelOption = Option & { brandId: string };
 type BranchOption = Option & { code: string };
+
+const FLEET_SEARCH_DEBOUNCE_MS = 500;
+
+function canonicalQuery(searchParams: URLSearchParams): string {
+  const sorted = new URLSearchParams(searchParams.toString());
+  sorted.sort();
+  return sorted.toString();
+}
 
 export function FleetControls({
   total,
@@ -28,7 +41,10 @@ export function FleetControls({
   const [pending, start] = useTransition();
   const [query, setQuery] = useState(params.get("q") ?? "");
   const [registration, setRegistration] = useState(params.get("registration") ?? "");
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const queryRef = useRef(query);
+  const regRef = useRef(registration);
+  const activeParamsRef = useRef(new URLSearchParams(params.toString()));
+  const [syncGuard] = useState(createUrlSyncGuard);
 
   const filter = params.get("filter") ?? "all";
   const branch = params.get("branch") ?? "";
@@ -54,28 +70,48 @@ export function FleetControls({
     return matchedBrand ? models.filter((m) => m.brandId === matchedBrand.id) : models;
   }, [brand, brands, models]);
 
-  const updateParams = (updates: Record<string, string>) => {
-    const next = new URLSearchParams(params.toString());
-    for (const [key, value] of Object.entries(updates)) {
+  const commitParams = (updates: Record<string, string>, preserveInputs = true) => {
+    const base = activeParamsRef.current;
+    const merged: Record<string, string> = preserveInputs
+      ? { q: queryRef.current, registration: regRef.current, ...updates }
+      : updates;
+    if (!hasSearchParamChanges(base, merged, { filter: "all" })) return;
+    const next = new URLSearchParams(base.toString());
+    for (const [key, value] of Object.entries(merged)) {
       const trimmed = value.trim();
       if (trimmed && !(key === "filter" && trimmed === "all")) next.set(key, trimmed);
       else next.delete(key);
     }
     next.delete("page");
-    start(() => router.replace(`${pathname}${next.size ? `?${next}` : ""}`));
+    activeParamsRef.current = next;
+    syncGuard.markDispatched(canonicalQuery(next));
+    start(() =>
+      router.replace(`${pathname}${next.size ? `?${next}` : ""}`, {
+        scroll: false,
+      }),
+    );
+  };
+
+  const debouncedSearch = useDebouncedCallback(() => commitParams({}), FLEET_SEARCH_DEBOUNCE_MS);
+
+  const updateParams = (updates: Record<string, string>, preserveInputs = true) => {
+    debouncedSearch.cancel();
+    commitParams(updates, preserveInputs);
   };
 
   useEffect(() => {
-    setQuery(params.get("q") ?? "");
-    setRegistration(params.get("registration") ?? "");
-  }, [params]);
-
-  useEffect(
-    () => () => {
-      if (timer.current) clearTimeout(timer.current);
-    },
-    [],
-  );
+    const urlParams = new URLSearchParams(params.toString());
+    if (!syncGuard.shouldSyncFromUrl(canonicalQuery(urlParams), debouncedSearch.isPending())) {
+      return;
+    }
+    activeParamsRef.current = urlParams;
+    const nextQ = urlParams.get("q") ?? "";
+    const nextReg = urlParams.get("registration") ?? "";
+    setQuery(nextQ);
+    setRegistration(nextReg);
+    queryRef.current = nextQ;
+    regRef.current = nextReg;
+  }, [debouncedSearch, params, syncGuard]);
 
   const hasAnyFilter = Boolean(
     query || registration || branch || brand || model || filter !== "all",
@@ -88,11 +124,12 @@ export function FleetControls({
           {tCommon("search")}
           <input
             value={query}
+            maxLength={120}
             onChange={(event) => {
               const value = event.target.value;
               setQuery(value);
-              if (timer.current) clearTimeout(timer.current);
-              timer.current = setTimeout(() => updateParams({ q: value }), 300);
+              queryRef.current = value;
+              debouncedSearch.run();
             }}
             placeholder={tFleet("searchPlaceholder")}
             className="mt-1 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-[var(--surface)] px-3 text-sm text-[var(--ink)]"
@@ -103,11 +140,12 @@ export function FleetControls({
           {tFilters("registrationNumber")}
           <input
             value={registration}
+            maxLength={120}
             onChange={(event) => {
               const value = event.target.value;
               setRegistration(value);
-              if (timer.current) clearTimeout(timer.current);
-              timer.current = setTimeout(() => updateParams({ registration: value }), 300);
+              regRef.current = value;
+              debouncedSearch.run();
             }}
             placeholder={tFleet("regPlaceholder")}
             className="mt-1 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-[var(--surface)] px-3 text-sm text-[var(--ink)]"
@@ -179,17 +217,22 @@ export function FleetControls({
           <button
             type="button"
             onClick={() => {
-              if (timer.current) clearTimeout(timer.current);
+              debouncedSearch.cancel();
               setQuery("");
               setRegistration("");
-              updateParams({
-                q: "",
-                registration: "",
-                branch: "",
-                brand: "",
-                model: "",
-                filter: "all",
-              });
+              queryRef.current = "";
+              regRef.current = "";
+              updateParams(
+                {
+                  q: "",
+                  registration: "",
+                  branch: "",
+                  brand: "",
+                  model: "",
+                  filter: "all",
+                },
+                false,
+              );
             }}
             className="min-h-10 shrink-0 rounded-full px-3 text-sm text-[var(--accent)]"
           >

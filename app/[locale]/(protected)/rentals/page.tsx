@@ -38,6 +38,7 @@ import { formatOmanDateTime, parseOmanDateTime } from "@/features/rentals/bookin
 import { formatOMR } from "@/features/rentals/calculations";
 import { can, requirePagePermission } from "@/lib/auth";
 import { translateStatus } from "@/lib/i18n-helpers";
+import { escapeLikePattern, isValidIsoDateString } from "@/lib/validation";
 
 const PAGE_SIZE = 15;
 const UUID_RE = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -67,39 +68,49 @@ export default async function RentalsPage({
     getTranslations("status"),
   ]);
   const scoped =
-    identity.role === "SUPER_ADMIN" ? undefined : inArray(vehicles.branchId, identity.branchIds);
-  const page = Math.max(1, Number.parseInt(query.page ?? "1", 10) || 1);
-  const q = query.q?.trim() ?? "";
+    identity.role === "SUPER_ADMIN"
+      ? undefined
+      : identity.branchIds.length
+        ? inArray(vehicles.branchId, identity.branchIds)
+        : sql`false`;
+  const page = Math.min(100000, Math.max(1, Number.parseInt(query.page ?? "1", 10) || 1));
+  const q = (query.q ?? "").trim().slice(0, 120);
   const statusFilter = ["RESERVED", "ACTIVE", "RETURNED", "CANCELLED"].includes(query.status ?? "")
     ? (query.status as "RESERVED" | "ACTIVE" | "RETURNED" | "CANCELLED")
     : undefined;
   const branchFilter = query.branch && UUID_RE.test(query.branch) ? query.branch : undefined;
 
-  const parseDate = (value?: string) => {
+  let fromStr = query.from && isValidIsoDateString(query.from) ? query.from : "";
+  let toStr = query.to && isValidIsoDateString(query.to) ? query.to : "";
+  if (fromStr && toStr && fromStr > toStr) [fromStr, toStr] = [toStr, fromStr];
+  const parseDate = (value: string) => {
     try {
-      return value && /^\d{4}-\d{2}-\d{2}$/.test(value)
-        ? parseOmanDateTime(`${value}T00:00`)
-        : undefined;
+      return value ? parseOmanDateTime(`${value}T00:00`) : undefined;
     } catch {
       return undefined;
     }
   };
-  const fromDate = parseDate(query.from);
-  const toDate = parseDate(query.to);
+  const fromDate = parseDate(fromStr);
+  const toDate = parseDate(toStr);
+  const escapedQ = q ? `%${escapeLikePattern(q)}%` : "";
 
   const listWhere = and(
-    identity.role === "SUPER_ADMIN" ? undefined : inArray(rentals.branchId, identity.branchIds),
+    identity.role === "SUPER_ADMIN"
+      ? undefined
+      : identity.branchIds.length
+        ? inArray(rentals.branchId, identity.branchIds)
+        : sql`false`,
     statusFilter ? eq(rentals.status, statusFilter) : undefined,
     branchFilter ? eq(rentals.branchId, branchFilter) : undefined,
     fromDate ? gte(rentals.startsAt, fromDate) : undefined,
     toDate ? lt(rentals.startsAt, new Date(toDate.getTime() + 86_400_000)) : undefined,
-    q
+    escapedQ
       ? or(
-          ilike(rentals.agreementNumber, `%${q}%`),
-          ilike(customers.name, `%${q}%`),
-          ilike(customers.mobile, `%${q}%`),
-          ilike(vehicles.vehicleNumber, `%${q}%`),
-          ilike(vehicles.registrationNumber, `%${q}%`),
+          ilike(rentals.agreementNumber, escapedQ),
+          ilike(customers.name, escapedQ),
+          ilike(customers.mobile, escapedQ),
+          ilike(vehicles.vehicleNumber, escapedQ),
+          ilike(vehicles.registrationNumber, escapedQ),
         )
       : undefined,
   );
@@ -209,7 +220,11 @@ export default async function RentalsPage({
       .where(
         and(
           eq(branches.isActive, true),
-          identity.role === "SUPER_ADMIN" ? undefined : inArray(branches.id, identity.branchIds),
+          identity.role === "SUPER_ADMIN"
+            ? undefined
+            : identity.branchIds.length
+              ? inArray(branches.id, identity.branchIds)
+              : sql`false`,
         ),
       )
       .orderBy(asc(branches.name)),
@@ -305,8 +320,8 @@ export default async function RentalsPage({
     if (q) p.set("q", q);
     if (statusFilter) p.set("status", statusFilter);
     if (branchFilter) p.set("branch", branchFilter);
-    if (query.from) p.set("from", query.from);
-    if (query.to) p.set("to", query.to);
+    if (fromStr) p.set("from", fromStr);
+    if (toStr) p.set("to", toStr);
     p.set("page", String(nextPage));
     return `/${locale}/rentals?${p.toString()}`;
   };

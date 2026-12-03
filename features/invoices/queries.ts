@@ -1,9 +1,10 @@
 import "server-only";
-import { eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import type { InvoiceBooking } from "@/components/invoice-form";
 import { db } from "@/db/client";
 import {
   customerLedger,
+  invoices,
   paymentCorrections,
   payments,
   rentalCharges,
@@ -23,6 +24,7 @@ function buildInvoiceBooking(
   ledgerBalance: number,
   charges: (typeof rentalCharges.$inferSelect)[],
   swaps: (typeof rentalVehicleSwaps.$inferSelect)[],
+  hasFinalizedInvoice: boolean,
 ): InvoiceBooking {
   const { rental: r, customer: c, vehicle: v } = row;
   const sum = (component: string) =>
@@ -55,7 +57,12 @@ function buildInvoiceBooking(
     ledgerBalance,
     transferBalance: swaps.at(-1)?.balanceBaisa ?? 0,
     canFinalize:
-      can(actor, "finance", "approve", r.branchId) && ["RETURNED", "CANCELLED"].includes(r.status),
+      can(actor, "finance", "approve", r.branchId) &&
+      ["RETURNED", "CANCELLED"].includes(r.status) &&
+      !hasFinalizedInvoice,
+    canApplyDiscount:
+      can(actor, "finance", "override_price", r.branchId) ||
+      can(actor, "finance", "approve", r.branchId),
     snapshot: {
       "Registration Number": v.registrationNumber,
       "Booking Number": r.agreementNumber,
@@ -89,13 +96,26 @@ export async function invoiceBooking(
   actor: Identity,
 ): Promise<InvoiceBooking> {
   const { rental: r } = row;
-  const [paid, financial, charges, swaps] = await Promise.all([
+  const [paid, financial, charges, swaps, finalizedRows] = await Promise.all([
     invoicePayments(db, r.id),
     totals(db, r.id),
     db.select().from(rentalCharges).where(eq(rentalCharges.rentalId, r.id)),
     db.select().from(rentalVehicleSwaps).where(eq(rentalVehicleSwaps.rentalId, r.id)),
+    db
+      .select({ id: invoices.id })
+      .from(invoices)
+      .where(and(eq(invoices.rentalId, r.id), eq(invoices.status, "FINALIZED")))
+      .limit(1),
   ]);
-  return buildInvoiceBooking(row, actor, paid, financial.balance, charges, swaps);
+  return buildInvoiceBooking(
+    row,
+    actor,
+    paid,
+    financial.balance,
+    charges,
+    swaps,
+    finalizedRows.length > 0,
+  );
 }
 
 /** Constant-query batched loader for invoice creation comboboxes (eliminates 1+7N queries). */
@@ -105,7 +125,7 @@ export async function invoiceBookingsBatch(
 ): Promise<InvoiceBooking[]> {
   if (!rows.length) return [];
   const rentalIds = rows.map((r) => r.rental.id);
-  const [ledgerRows, paymentRows, chargeRows, swapRows] = await Promise.all([
+  const [ledgerRows, paymentRows, chargeRows, swapRows, finalizedRows] = await Promise.all([
     db
       .select({
         rentalId: customerLedger.rentalId,
@@ -117,7 +137,12 @@ export async function invoiceBookingsBatch(
     db.select().from(payments).where(inArray(payments.rentalId, rentalIds)),
     db.select().from(rentalCharges).where(inArray(rentalCharges.rentalId, rentalIds)),
     db.select().from(rentalVehicleSwaps).where(inArray(rentalVehicleSwaps.rentalId, rentalIds)),
+    db
+      .select({ rentalId: invoices.rentalId })
+      .from(invoices)
+      .where(and(inArray(invoices.rentalId, rentalIds), eq(invoices.status, "FINALIZED"))),
   ]);
+  const finalizedRentalIds = new Set(finalizedRows.map((row) => row.rentalId));
   const paymentIds = paymentRows.map((p) => p.id);
   const correctionRows = paymentIds.length
     ? await db
@@ -159,6 +184,7 @@ export async function invoiceBookingsBatch(
       balanceByRental.get(row.rental.id) ?? 0,
       chargesByRental.get(row.rental.id) ?? [],
       swapsByRental.get(row.rental.id) ?? [],
+      finalizedRentalIds.has(row.rental.id),
     ),
   );
 }

@@ -1,5 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { financialErrorResult } from "@/features/finance/errors";
 import {
   approveRefund,
   changeLegalFine,
@@ -7,10 +9,20 @@ import {
   recordFine,
   recordPayment,
 } from "@/features/finance/service";
+import {
+  type ActionState,
+  actionError,
+  actionSuccess,
+  formDataToObject,
+  formDataToStringRecord,
+  zodErrorToResult,
+} from "@/lib/action-state";
 import { requireIdentity } from "@/lib/auth";
-export async function financeAction(_previous: { error: string; message: string }, form: FormData) {
+
+export async function financeAction(_previous: ActionState, form: FormData): Promise<ActionState> {
   const actor = await requireIdentity();
-  const raw = Object.fromEntries(form);
+  const raw = formDataToObject(form);
+  const preserved = formDataToStringRecord(form);
   try {
     switch (raw.operation) {
       case "payment":
@@ -30,22 +42,23 @@ export async function financeAction(_previous: { error: string; message: string 
         await changeLegalFine(raw, actor);
         break;
       default:
-        throw new Error("Unknown operation.");
+        return actionError("Unknown operation.");
     }
   } catch (e) {
-    return {
-      error:
-        e instanceof Error && e.name === "ZodError"
-          ? "Check required fields, amounts and dates."
-          : e instanceof Error && e.name !== "DrizzleQueryError"
-            ? e.message
-            : "Unable to save this record.",
-      message: "",
-    };
+    if (e instanceof z.ZodError) {
+      const { message, fieldErrors } = zodErrorToResult(
+        e,
+        "Check required fields, amounts and dates.",
+      );
+      return actionError(message, fieldErrors, preserved);
+    }
+    const { message, fieldErrors } = financialErrorResult(e, "Unable to save this record.");
+    return actionError(message, fieldErrors, preserved);
   }
   for (const locale of ["en", "ar"]) {
     revalidatePath(`/${locale}/finance`, "layout");
     revalidatePath(`/${locale}/rentals`, "layout");
+    revalidatePath(`/${locale}/ledger`, "layout");
   }
-  return { error: "", message: "Saved successfully. History has been retained." };
+  return actionSuccess("Saved successfully. History has been retained.");
 }

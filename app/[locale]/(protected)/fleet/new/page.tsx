@@ -1,4 +1,4 @@
-import { asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { VehicleWizard } from "@/components/vehicle-wizard";
 import { db } from "@/db/client";
 import { branches, vehicleBrands, vehicleModels } from "@/db/schema";
@@ -23,10 +23,12 @@ export default async function NewVehiclePage({ params }: { params: Promise<{ loc
           .select({ id: branches.id, name: branches.name, code: branches.code })
           .from(branches)
           .where(eq(branches.isActive, true))
-      : db
-          .select({ id: branches.id, name: branches.name, code: branches.code })
-          .from(branches)
-          .where(inArray(branches.id, actor.branchIds)),
+      : actor.branchIds.length
+        ? db
+            .select({ id: branches.id, name: branches.name, code: branches.code })
+            .from(branches)
+            .where(and(inArray(branches.id, actor.branchIds), eq(branches.isActive, true)))
+        : Promise.resolve([]),
   ]);
   return <VehicleWizard brands={brands} models={models} branches={availableBranches} />;
 }

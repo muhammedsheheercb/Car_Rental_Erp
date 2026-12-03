@@ -1,6 +1,5 @@
 import "server-only";
 import { and, eq, inArray } from "drizzle-orm";
-import { z } from "zod";
 import { db } from "@/db/client";
 import {
   auditLogs,
@@ -15,24 +14,12 @@ import {
   rentalVehicleSwaps,
   vehicles,
 } from "@/db/schema";
-import { MAX_BAISA, parseOMR } from "@/features/finance/calculations";
+import { MAX_BAISA } from "@/features/finance/calculations";
 import { totals } from "@/features/finance/service";
 import { can, type Identity } from "@/lib/auth";
 import { invoiceCalculation } from "./calculations";
+import { invoiceSaveSchema, invoiceVoidSchema } from "./schemas";
 
-const amount = z.string().transform(parseOMR);
-const schema = z.object({
-  rentalId: z.uuid(),
-  requestId: z.uuid(),
-  invoiceId: z.uuid().optional(),
-  washing: amount,
-  petrol: amount,
-  discount: amount,
-  received: amount,
-  method: z.enum(["CASH", "CARD", "BANK_TRANSFER"]),
-  status: z.enum(["DRAFT", "FINALIZED"]),
-  remarks: z.string().trim().max(1000).default(""),
-});
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 export async function invoicePayments(tx: Tx | typeof db, rentalId: string) {
   const rows = await tx.select().from(payments).where(eq(payments.rentalId, rentalId));
@@ -52,7 +39,7 @@ export async function invoicePayments(tx: Tx | typeof db, rentalId: string) {
   };
 }
 export async function saveInvoice(raw: unknown, actor: Identity) {
-  const input = schema.parse(raw);
+  const input = invoiceSaveSchema.parse(raw);
   return db.transaction(async (tx) => {
     const [r] = await tx.select().from(rentals).where(eq(rentals.id, input.rentalId)).for("update");
     if (!r || !can(actor, "finance", input.invoiceId ? "update" : "create", r.branchId))
@@ -69,6 +56,14 @@ export async function saveInvoice(raw: unknown, actor: Identity) {
     if (duplicate && !old) {
       if (duplicate.rentalId !== r.id) throw new Error("Request already used.");
       return duplicate;
+    }
+    const applyingDiscount = input.discount > 0 && (!old || input.discount !== old.discountBaisa);
+    if (
+      applyingDiscount &&
+      !can(actor, "finance", "override_price", r.branchId) &&
+      !can(actor, "finance", "approve", r.branchId)
+    ) {
+      throw new Error("Discount authorization permission is required.");
     }
     if (input.status === "FINALIZED") {
       if (!can(actor, "finance", "approve", r.branchId))
@@ -101,7 +96,7 @@ export async function saveInvoice(raw: unknown, actor: Identity) {
     });
     const adjustment = input.washing + input.petrol - input.discount;
     if (input.received > Math.max(0, financial.balance + adjustment))
-      throw new Error("Received amount exceeds the ledger's outstanding balance.");
+      throw new Error("Received amount exceeds the ledger outstanding amount.");
     const [v] = await tx.select().from(vehicles).where(eq(vehicles.id, r.vehicleId));
     const [c] = await tx.select().from(customers).where(eq(customers.id, r.customerId));
     const charges = await tx.select().from(rentalCharges).where(eq(rentalCharges.rentalId, r.id));
@@ -236,6 +231,7 @@ export async function saveInvoice(raw: unknown, actor: Identity) {
         invoiceNumber: invoice.invoiceNumber,
         agreementNumber: r.agreementNumber,
         status: input.status,
+        discountBaisa: input.discount,
         grandTotalBaisa: calc.grandTotal,
       },
     });
@@ -243,9 +239,7 @@ export async function saveInvoice(raw: unknown, actor: Identity) {
   });
 }
 export async function voidInvoice(raw: unknown, actor: Identity) {
-  const input = z
-    .object({ invoiceId: z.uuid(), reason: z.string().trim().min(1).max(1000) })
-    .parse(raw);
+  const input = invoiceVoidSchema.parse(raw);
   return db.transaction(async (tx) => {
     const [candidate] = await tx.select().from(invoices).where(eq(invoices.id, input.invoiceId));
     if (!candidate) throw new Error("Invoice not found.");
@@ -259,6 +253,7 @@ export async function voidInvoice(raw: unknown, actor: Identity) {
       .from(invoices)
       .where(eq(invoices.id, candidate.id))
       .for("update");
+    if (!r || !invoice) throw new Error("Invoice not found.");
     if (
       !can(actor, "finance", "delete", r.branchId) ||
       (invoice.status === "FINALIZED" && !can(actor, "finance", "approve", r.branchId))

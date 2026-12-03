@@ -4,27 +4,57 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { settingsAction } from "@/app/[locale]/(protected)/settings/actions";
+import { FieldError, fieldErrorId } from "@/components/field-error";
+import { settingsPasswordSchema, userPreferencesSchema } from "@/features/auth/schemas";
+import { INITIAL_ACTION_STATE } from "@/lib/action-state";
 import { translateValidation } from "@/lib/i18n-helpers";
+import { useFormValidation } from "@/lib/use-form-validation";
 
 export function ChangePasswordForm() {
   const t = useTranslations();
   const tSettings = useTranslations("settings");
   const tAuth = useTranslations("auth");
   const tAdmin = useTranslations("admin");
-  const [state, action, pending] = useActionState(settingsAction, { error: "", message: "" });
+  const [state, action, pending] = useActionState(settingsAction, INITIAL_ACTION_STATE);
   const [showPasswords, setShowPasswords] = useState(false);
-  const formRef = useRef<HTMLFormElement>(null);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const lastSuccessRef = useRef("");
+  const { fieldErrors, formError, clearField, resetErrors, validate } = useFormValidation(
+    state.fieldErrors,
+    state.error,
+  );
 
   useEffect(() => {
-    if (state.message) {
-      formRef.current?.reset();
+    if (state.status === "success" && state.message && state.message !== lastSuccessRef.current) {
+      lastSuccessRef.current = state.message;
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      resetErrors();
     }
-  }, [state.message]);
+  }, [resetErrors, state.message, state.status]);
+
+  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    const check = validate(
+      settingsPasswordSchema,
+      { currentPassword, newPassword, confirmPassword },
+      "Password must be at least 12 characters.",
+      event.currentTarget,
+    );
+    if (!check.ok) {
+      event.preventDefault();
+    }
+  };
+
+  const showSummaryError = Boolean(formError && !Object.values(fieldErrors).includes(formError));
 
   return (
     <form
-      ref={formRef}
+      noValidate
       action={action}
+      onSubmit={handleSubmit}
       className="grid gap-4 rounded-2xl border border-[var(--edge)] bg-[var(--surface)] p-5"
     >
       <input type="hidden" name="operation" value="password" />
@@ -35,6 +65,7 @@ export function ChangePasswordForm() {
         </div>
         <button
           type="button"
+          aria-pressed={showPasswords}
           onClick={() => setShowPasswords((v) => !v)}
           className="min-h-9 rounded-lg border border-[var(--edge)] px-3 text-xs text-[var(--muted)]"
         >
@@ -48,8 +79,23 @@ export function ChangePasswordForm() {
           name="currentPassword"
           type={showPasswords ? "text" : "password"}
           autoComplete="current-password"
+          maxLength={128}
+          value={currentPassword}
+          onChange={(e) => {
+            setCurrentPassword(e.target.value);
+            clearField("currentPassword");
+          }}
+          aria-required="true"
+          aria-invalid={Boolean(fieldErrors.currentPassword)}
+          aria-describedby={
+            fieldErrors.currentPassword ? fieldErrorId("pw", "currentPassword") : undefined
+          }
           required
           className="mt-2 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-black/20 px-3"
+        />
+        <FieldError
+          id={fieldErrorId("pw", "currentPassword")}
+          message={fieldErrors.currentPassword}
         />
       </label>
 
@@ -62,10 +108,21 @@ export function ChangePasswordForm() {
             autoComplete="new-password"
             minLength={12}
             maxLength={128}
+            value={newPassword}
+            onChange={(e) => {
+              setNewPassword(e.target.value);
+              clearField("newPassword");
+            }}
+            aria-required="true"
+            aria-invalid={Boolean(fieldErrors.newPassword)}
+            aria-describedby={
+              fieldErrors.newPassword ? fieldErrorId("pw", "newPassword") : undefined
+            }
             required
             placeholder={tAdmin("minPasswordPlaceholder")}
             className="mt-2 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-black/20 px-3"
           />
+          <FieldError id={fieldErrorId("pw", "newPassword")} message={fieldErrors.newPassword} />
         </label>
         <label className="block text-sm">
           {tAuth("confirmPassword")}
@@ -75,19 +132,33 @@ export function ChangePasswordForm() {
             autoComplete="new-password"
             minLength={12}
             maxLength={128}
+            value={confirmPassword}
+            onChange={(e) => {
+              setConfirmPassword(e.target.value);
+              clearField("confirmPassword");
+            }}
+            aria-required="true"
+            aria-invalid={Boolean(fieldErrors.confirmPassword)}
+            aria-describedby={
+              fieldErrors.confirmPassword ? fieldErrorId("pw", "confirmPassword") : undefined
+            }
             required
             placeholder={tSettings("repeatPasswordPlaceholder")}
             className="mt-2 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-black/20 px-3"
           />
+          <FieldError
+            id={fieldErrorId("pw", "confirmPassword")}
+            message={fieldErrors.confirmPassword}
+          />
         </label>
       </div>
 
-      {state.error && (
-        <p role="alert" className="text-sm text-red-300">
-          {translateValidation(t, state.error)}
+      {showSummaryError && (
+        <p role="alert" className="text-sm text-red-400">
+          {translateValidation(t, formError)}
         </p>
       )}
-      {state.message && (
+      {state.message && !formError && (
         <p role="status" className="text-sm text-[var(--accent)]">
           {translateValidation(t, state.message)}
         </p>
@@ -117,7 +188,27 @@ export function PreferencesForm({
   const t = useTranslations();
   const tSettings = useTranslations("settings");
   const tCommon = useTranslations("common");
-  const [state, action, pending] = useActionState(settingsAction, { error: "", message: "" });
+  const [state, action, pending] = useActionState(settingsAction, INITIAL_ACTION_STATE);
+  const [tableDensity, setTableDensity] = useState(initialPreferences.tableDensity);
+  const [dateFormat, setDateFormat] = useState(initialPreferences.dateFormat);
+  const { fieldErrors, formError, clearField, validate } = useFormValidation(
+    state.fieldErrors,
+    state.error,
+  );
+
+  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    const check = validate(
+      userPreferencesSchema,
+      { tableDensity, dateFormat },
+      "Select valid preference options.",
+      event.currentTarget,
+    );
+    if (!check.ok) {
+      event.preventDefault();
+    }
+  };
+
+  const showSummaryError = Boolean(formError && !Object.values(fieldErrors).includes(formError));
 
   return (
     <section className="grid gap-5 rounded-2xl border border-[var(--edge)] bg-[var(--surface)] p-5">
@@ -148,39 +239,59 @@ export function PreferencesForm({
         </div>
       </div>
 
-      <form action={action} className="grid gap-4 border-t border-[var(--edge)] pt-4">
+      <form
+        noValidate
+        action={action}
+        onSubmit={handleSubmit}
+        className="grid gap-4 border-t border-[var(--edge)] pt-4"
+      >
         <input type="hidden" name="operation" value="preferences" />
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="block text-sm">
             {tSettings("tableDensity")}
             <select
               name="tableDensity"
-              defaultValue={initialPreferences.tableDensity}
+              value={tableDensity}
+              onChange={(e) => {
+                setTableDensity(e.target.value as "comfortable" | "compact");
+                clearField("tableDensity");
+              }}
+              aria-invalid={Boolean(fieldErrors.tableDensity)}
               className="mt-2 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-black/20 px-3"
             >
               <option value="comfortable">{tSettings("comfortable")}</option>
               <option value="compact">{tSettings("compact")}</option>
             </select>
+            <FieldError
+              id={fieldErrorId("prefs", "tableDensity")}
+              message={fieldErrors.tableDensity}
+            />
           </label>
           <label className="block text-sm">
             {tSettings("dateDisplay")}
             <select
               name="dateFormat"
-              defaultValue={initialPreferences.dateFormat}
+              value={dateFormat}
+              onChange={(e) => {
+                setDateFormat(e.target.value as "DMY" | "YMD");
+                clearField("dateFormat");
+              }}
+              aria-invalid={Boolean(fieldErrors.dateFormat)}
               className="mt-2 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-black/20 px-3"
             >
               <option value="DMY">{tSettings("dmyLabel")}</option>
               <option value="YMD">{tSettings("ymdLabel")}</option>
             </select>
+            <FieldError id={fieldErrorId("prefs", "dateFormat")} message={fieldErrors.dateFormat} />
           </label>
         </div>
         <p className="text-xs text-[var(--muted)]">{tSettings("timezoneCurrencyNote")}</p>
-        {state.error && (
+        {showSummaryError && (
           <p role="alert" className="text-sm text-red-300">
-            {translateValidation(t, state.error)}
+            {translateValidation(t, formError)}
           </p>
         )}
-        {state.message && (
+        {state.message && !formError && (
           <p role="status" className="text-sm text-[var(--accent)]">
             {translateValidation(t, state.message)}
           </p>

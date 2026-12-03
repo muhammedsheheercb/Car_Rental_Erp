@@ -23,7 +23,21 @@ const client = () => {
     credentials: { accessKeyId: config.accessKeyId, secretAccessKey: config.secretAccessKey },
   });
 };
+function assertSafeObjectKey(key: string) {
+  if (
+    !key ||
+    key.length > 512 ||
+    key.startsWith("/") ||
+    key.includes("..") ||
+    key.includes("\\") ||
+    !/^[a-zA-Z0-9][a-zA-Z0-9/._-]*$/.test(key)
+  ) {
+    throw new Error("Invalid storage object key.");
+  }
+}
+
 export async function putPrivateCustomerDocument(key: string, file: File) {
+  assertSafeObjectKey(key);
   const { bucket } = configuration();
   await client().send(
     new PutObjectCommand({
@@ -36,6 +50,7 @@ export async function putPrivateCustomerDocument(key: string, file: File) {
   );
 }
 export async function getPrivateCustomerDocument(key: string) {
+  assertSafeObjectKey(key);
   const { bucket } = configuration();
   return client().send(new GetObjectCommand({ Bucket: bucket, Key: key }));
 }

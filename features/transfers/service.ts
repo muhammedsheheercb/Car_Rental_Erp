@@ -1,6 +1,5 @@
 import "server-only";
 import { and, asc, eq, gt, inArray, lt, ne, or, sql } from "drizzle-orm";
-import { z } from "zod";
 import { db } from "@/db/client";
 import {
   auditLogs,
@@ -17,29 +16,12 @@ import {
   vehicleServiceSettings,
   vehicles,
 } from "@/db/schema";
-import { MAX_BAISA, parseOMR } from "@/features/finance/calculations";
+import { MAX_BAISA } from "@/features/finance/calculations";
 import { totals } from "@/features/finance/service";
 import { operationalBlocking } from "@/features/rentals/availability";
-import { parseOmanDateTime } from "@/features/rentals/booking-calculations";
 import { can, type Identity } from "@/lib/auth";
 import { transferBalance, transferMileage } from "./calculations";
-
-const amount = z.string().transform(parseOMR);
-const km = z.coerce.number().int().min(0).max(MAX_BAISA);
-const schema = z.object({
-  rentalId: z.uuid(),
-  newVehicleId: z.uuid(),
-  requestId: z.uuid(),
-  transferredAt: z.string().transform(parseOmanDateTime),
-  endingKm: km,
-  newStartingKm: km,
-  damage: amount,
-  washing: amount,
-  petrol: amount,
-  received: amount,
-  method: z.enum(["CASH", "CARD", "BANK_TRANSFER"]),
-  remarks: z.string().trim().min(1).max(1000),
-});
+import { vehicleTransferSchema } from "./schemas";
 export async function transferCandidates(rental: typeof rentals.$inferSelect, actor: Identity) {
   return db
     .select({
@@ -63,14 +45,18 @@ export async function transferCandidates(rental: typeof rentals.$inferSelect, ac
         ne(vehicles.id, rental.vehicleId),
         eq(vehicles.isActive, true),
         eq(vehicles.status, "AVAILABLE"),
-        actor.role === "SUPER_ADMIN" ? undefined : inArray(vehicles.branchId, actor.branchIds),
+        actor.role === "SUPER_ADMIN"
+          ? undefined
+          : actor.branchIds.length
+            ? inArray(vehicles.branchId, actor.branchIds)
+            : sql`false`,
         sql`not ${operationalBlocking}`,
         sql`not exists (select 1 from ${rentals} where ${rentals.vehicleId} = ${vehicles.id} and (${rentals.status} = 'ACTIVE' or (${rentals.status} = 'RESERVED' and ${rentals.startsAt} < ${rental.expectedReturnAt.toISOString()}::timestamptz and ${rentals.expectedReturnAt} > CURRENT_TIMESTAMP)))`,
       ),
     );
 }
 export async function swapVehicle(raw: unknown, actor: Identity) {
-  const input = schema.parse(raw);
+  const input = vehicleTransferSchema.parse(raw);
   return db.transaction(async (tx) => {
     const [candidate] = await tx.select().from(rentals).where(eq(rentals.id, input.rentalId));
     if (!candidate || !can(actor, "rentals", "update", candidate.branchId))

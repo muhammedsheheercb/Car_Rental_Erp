@@ -1,16 +1,38 @@
 "use server";
 import { redirect } from "next/navigation";
 import { getLocale } from "next-intl/server";
+import { passwordContainsUsername, settingsPasswordSchema } from "@/features/auth/schemas";
+import {
+  type ActionState,
+  actionError,
+  formDataToObject,
+  zodErrorToResult,
+} from "@/lib/action-state";
 import { changePassword, requireIdentity } from "@/lib/auth";
-import { passwordSchema } from "@/lib/validation";
-export async function changePasswordAction(_: { error?: string }, formData: FormData) {
+
+export async function changePasswordAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
   const locale = (await getLocale()) === "ar" ? "ar" : "en";
   const user = await requireIdentity({ allowMustChangePassword: true, locale });
-  const input = passwordSchema.safeParse(Object.fromEntries(formData));
-  if (!input.success) return { error: "Use a new password of at least 12 characters." };
-  if (input.data.currentPassword === input.data.newPassword)
-    return { error: "Choose a different password." };
-  if (!(await changePassword(user, input.data.currentPassword, input.data.newPassword)))
-    return { error: "Your current password is incorrect." };
+  const parsed = settingsPasswordSchema.safeParse(formDataToObject(formData));
+  if (!parsed.success) {
+    const { message, fieldErrors } = zodErrorToResult(
+      parsed.error,
+      "Password must be at least 12 characters.",
+    );
+    return actionError(message, fieldErrors);
+  }
+  if (passwordContainsUsername(parsed.data.newPassword, user.username)) {
+    return actionError("Password cannot contain the username.", {
+      newPassword: "Password cannot contain the username.",
+    });
+  }
+  if (!(await changePassword(user, parsed.data.currentPassword, parsed.data.newPassword))) {
+    return actionError("Your current password is incorrect.", {
+      currentPassword: "Your current password is incorrect.",
+    });
+  }
   redirect(`/${locale}/dashboard`);
 }

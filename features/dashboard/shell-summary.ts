@@ -112,8 +112,8 @@ export async function getConciergeShellSummary(actor: Identity): Promise<Concier
               vehicleScope,
               eq(vehicles.isActive, true),
               or(
-                sql`${vehicles.currentOdometerKm} + ${policy.nearServiceKm} >= ${vehicleServiceSettings.lastEngineServiceKm} + ${vehicleServiceSettings.engineServiceIntervalKm}`,
-                sql`${vehicles.currentOdometerKm} + ${policy.nearServiceKm} >= ${vehicleServiceSettings.lastGearOilChangeKm} + ${vehicleServiceSettings.gearOilIntervalKm}`,
+                sql`${vehicles.currentOdometerKm}::bigint + ${policy.nearServiceKm}::bigint >= ${vehicleServiceSettings.lastEngineServiceKm}::bigint + ${vehicleServiceSettings.engineServiceIntervalKm}::bigint`,
+                sql`${vehicles.currentOdometerKm}::bigint + ${policy.nearServiceKm}::bigint >= ${vehicleServiceSettings.lastGearOilChangeKm}::bigint + ${vehicleServiceSettings.gearOilIntervalKm}::bigint`,
               ),
             ),
           )

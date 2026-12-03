@@ -63,11 +63,22 @@ export function translateStatus(t: TranslatorLike, raw: string, prefix = ""): st
   return translateSafe(t, `${prefix}${key}`, raw);
 }
 
+const BLACKLIST_REASON_PREFIX = "Booking blocked: this customer is blacklisted. Reason: ";
+
 export function translateValidation(
   t: TranslatorLike,
   message: string,
   prefix = "validation.",
 ): string {
+  if (message.startsWith(BLACKLIST_REASON_PREFIX)) {
+    const reason = message.slice(BLACKLIST_REASON_PREFIX.length);
+    const translatedPrefix = translateSafe(
+      t,
+      `${prefix}Booking blocked: this customer is blacklisted Reason`,
+      "Booking blocked: this customer is blacklisted. Reason",
+    );
+    return `${translatedPrefix}: ${reason}`;
+  }
   const clean = sanitizeIntlKey(message);
   if (!clean) return message;
   return translateSafe(t, `${prefix}${clean}`, message);

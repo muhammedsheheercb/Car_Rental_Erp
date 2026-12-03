@@ -103,8 +103,13 @@ export function ReportsControls({
     if (next.branchId) params.set("branchId", next.branchId);
     if (next.status && next.status !== "ALL") params.set("status", next.status);
     if (next.paymentMode && next.paymentMode !== "ALL") params.set("paymentMode", next.paymentMode);
-    if (next.from) params.set("from", next.from);
-    if (next.to) params.set("to", next.to);
+    let nextFrom = next.from ?? "";
+    let nextTo = next.to ?? "";
+    if (nextFrom && nextTo && nextFrom > nextTo) {
+      [nextFrom, nextTo] = [nextTo, nextFrom];
+    }
+    if (nextFrom) params.set("from", nextFrom);
+    if (nextTo) params.set("to", nextTo);
     startTransition(() => {
       router.push(`${pathname}?${params.toString()}` as never);
     });
@@ -248,6 +253,7 @@ export function ReportsControls({
             <input
               type="search"
               name="q"
+              maxLength={120}
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder={searchPlaceholder}
@@ -327,7 +333,10 @@ export function ReportsControls({
               name="from"
               type="date"
               value={from}
-              onChange={setFrom}
+              onChange={(nextFrom) => {
+                setFrom(nextFrom);
+                if (nextFrom && to && nextFrom > to) setTo("");
+              }}
               className="min-h-11 min-w-0 w-full border border-[var(--edge)] bg-[var(--raised)] px-3"
               wrapperClassName="w-full"
             />

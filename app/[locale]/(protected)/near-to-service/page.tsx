@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { db } from "@/db/client";
@@ -27,9 +27,9 @@ export default async function NearServicePage({
     getTranslations("common"),
     getTranslations("status"),
   ]);
-  const q = query.q?.trim() ?? "";
+  const q = (query.q ?? "").trim().slice(0, 120);
   const branchFilter = query.branch && UUID_RE.test(query.branch) ? query.branch : "";
-  const page = Math.max(1, Number.parseInt(query.page ?? "1", 10) || 1);
+  const page = Math.min(100000, Math.max(1, Number.parseInt(query.page ?? "1", 10) || 1));
 
   const [policy, rows, branchOptions] = await Promise.all([
     fleetAlertSettings(),
@@ -41,7 +41,11 @@ export default async function NearServicePage({
       .where(
         and(
           eq(vehicles.isActive, true),
-          actor.role === "SUPER_ADMIN" ? undefined : inArray(vehicles.branchId, actor.branchIds),
+          actor.role === "SUPER_ADMIN"
+            ? undefined
+            : actor.branchIds.length
+              ? inArray(vehicles.branchId, actor.branchIds)
+              : sql`false`,
           branchFilter ? eq(vehicles.branchId, branchFilter) : undefined,
         ),
       ),
@@ -51,7 +55,11 @@ export default async function NearServicePage({
       .where(
         and(
           eq(branches.isActive, true),
-          actor.role === "SUPER_ADMIN" ? undefined : inArray(branches.id, actor.branchIds),
+          actor.role === "SUPER_ADMIN"
+            ? undefined
+            : actor.branchIds.length
+              ? inArray(branches.id, actor.branchIds)
+              : sql`false`,
         ),
       )
       .orderBy(asc(branches.name)),
@@ -121,9 +129,10 @@ export default async function NearServicePage({
         </Link>
       </div>
 
-      <form className="grid gap-3 sm:grid-cols-3">
+      <form key={`${q}|${branchFilter}`} className="grid gap-3 sm:grid-cols-3">
         <input
           name="q"
+          maxLength={120}
           defaultValue={q}
           placeholder={tExpiry("searchPlaceholder")}
           aria-label={tCommon("search")}

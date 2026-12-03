@@ -1,43 +1,83 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
+import { z } from "zod";
+import {
+  passwordContainsUsername,
+  settingsPasswordSchema,
+  userPreferencesSchema,
+} from "@/features/auth/schemas";
 import { saveFleetAlerts } from "@/features/maintenance/settings";
 import { saveSignature } from "@/features/signatures/service";
+import {
+  type ActionState,
+  actionError,
+  actionSuccess,
+  formDataToObject,
+  formDataToStringRecord,
+  zodErrorToResult,
+} from "@/lib/action-state";
 import { changePassword, requireIdentity } from "@/lib/auth";
-import { settingsPasswordSchema, userPreferencesSchema } from "@/lib/validation";
 
 const PREFS_COOKIE = "muscat_cars_prefs";
 
-export async function settingsAction(_state: { error: string; message: string }, form: FormData) {
+export async function settingsAction(_state: ActionState, form: FormData): Promise<ActionState> {
   const actor = await requireIdentity();
-  const operation = form.get("operation");
+  const raw = formDataToObject(form);
+  const preserved = formDataToStringRecord(form, [
+    "currentPassword",
+    "newPassword",
+    "confirmPassword",
+  ]);
+  const operation = raw.operation;
   let successMessage = "Settings saved.";
   try {
     if (operation === "signature") {
       const file = form.get("signature");
-      if (!(file instanceof File) || !file.size)
-        throw new Error("Draw a signature, take a photo, or upload a signature image.");
-      await saveSignature(Object.fromEntries(form), file, actor);
+      if (!(file instanceof File) || !file.size) {
+        return actionError("Draw a signature, take a photo, or upload a signature image.", {
+          signature: "Draw a signature, take a photo, or upload a signature image.",
+        });
+      }
+      await saveSignature(raw, file, actor);
       successMessage = "Signature saved.";
     } else if (operation === "alerts") {
-      await saveFleetAlerts(Object.fromEntries(form), actor);
+      await saveFleetAlerts(raw, actor);
       successMessage = "Fleet alert thresholds saved.";
     } else if (operation === "password") {
-      const parsed = settingsPasswordSchema.safeParse(Object.fromEntries(form));
-      if (!parsed.success)
-        throw new Error(
-          parsed.error.issues[0]?.message ?? "Enter a valid current and new password.",
+      const parsed = settingsPasswordSchema.safeParse(raw);
+      if (!parsed.success) {
+        const { message, fieldErrors } = zodErrorToResult(
+          parsed.error,
+          "Password must be at least 12 characters.",
         );
+        return actionError(message, fieldErrors);
+      }
+      if (passwordContainsUsername(parsed.data.newPassword, actor.username)) {
+        return actionError("Password cannot contain the username.", {
+          newPassword: "Password cannot contain the username.",
+        });
+      }
       const updated = await changePassword(
         actor,
         parsed.data.currentPassword,
         parsed.data.newPassword,
       );
-      if (!updated) throw new Error("Your current password is incorrect.");
+      if (!updated) {
+        return actionError("Your current password is incorrect.", {
+          currentPassword: "Your current password is incorrect.",
+        });
+      }
       successMessage = "Password updated successfully.";
     } else if (operation === "preferences") {
-      const parsed = userPreferencesSchema.safeParse(Object.fromEntries(form));
-      if (!parsed.success) throw new Error("Select valid preference options.");
+      const parsed = userPreferencesSchema.safeParse(raw);
+      if (!parsed.success) {
+        const { message, fieldErrors } = zodErrorToResult(
+          parsed.error,
+          "Select valid preference options.",
+        );
+        return actionError(message, fieldErrors, preserved);
+      }
       const store = await cookies();
       store.set(PREFS_COOKIE, JSON.stringify(parsed.data), {
         httpOnly: true,
@@ -48,16 +88,28 @@ export async function settingsAction(_state: { error: string; message: string },
       });
       successMessage = "Preferences saved.";
     } else {
-      throw new Error("Unknown settings operation.");
+      return actionError("Unknown settings operation.");
     }
   } catch (e) {
-    return {
-      error:
-        e instanceof Error && !["DrizzleQueryError", "ZodError"].includes(e.name)
-          ? e.message
-          : "Check the settings fields and try again.",
-      message: "",
-    };
+    if (e instanceof z.ZodError) {
+      const { message, fieldErrors } = zodErrorToResult(
+        e,
+        "Check the settings fields and try again.",
+      );
+      return actionError(message, fieldErrors, preserved);
+    }
+    if (e instanceof Error && e.name !== "DrizzleQueryError") {
+      const msg = e.message;
+      if (
+        operation === "signature" &&
+        (msg === "Use a PNG, JPEG or WebP image up to 5 MB." ||
+          msg === "The photo content does not match its image format.")
+      ) {
+        return actionError(msg, { signature: msg }, preserved);
+      }
+      return actionError(msg, {}, preserved);
+    }
+    return actionError("Check the settings fields and try again.", {}, preserved);
   }
   for (const locale of ["en", "ar"]) {
     revalidatePath(`/${locale}/settings`);
@@ -67,5 +119,5 @@ export async function settingsAction(_state: { error: string; message: string },
     revalidatePath(`/${locale}/expiry`);
     revalidatePath(`/${locale}/documents`, "layout");
   }
-  return { error: "", message: successMessage };
+  return actionSuccess(successMessage);
 }

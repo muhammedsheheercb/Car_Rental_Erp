@@ -6,6 +6,7 @@ import { MasterSearch } from "@/components/master-search";
 import { db } from "@/db/client";
 import { customerBlacklist, customers } from "@/db/schema";
 import { can, requirePagePermission } from "@/lib/auth";
+import { escapeLikePattern } from "@/lib/validation";
 
 const PAGE_SIZE = 15;
 
@@ -19,24 +20,29 @@ export default async function CustomersPage({
   const { locale } = await params;
   const actor = await requirePagePermission(locale, "customers", "read");
   const canViewLedger = can(actor, "finance", "read");
+  const canCreate = can(actor, "customers", "create");
+  const canUpdate = can(actor, "customers", "update");
+  const canDelete = can(actor, "customers", "delete");
   const [{ q = "", status = "all", page = "1" }, tCust, tCommon, tStatus] = await Promise.all([
     searchParams,
     getTranslations("customers"),
     getTranslations("common"),
     getTranslations("status"),
   ]);
-  const currentPage = Math.max(1, Number.parseInt(page, 10) || 1);
+  const currentPage = Math.max(1, Math.min(100000, Number.parseInt(page, 10) || 1));
   const statusFilter = ["all", "active", "inactive", "blacklisted"].includes(status)
     ? status
     : "all";
+  const trimmedQ = q.trim().slice(0, 120);
+  const escapedQ = trimmedQ ? escapeLikePattern(trimmedQ) : "";
 
   const where = and(
-    q
+    escapedQ
       ? or(
-          ilike(customers.name, `%${q}%`),
-          ilike(customers.mobile, `%${q}%`),
-          ilike(customers.customerNumber, `%${q}%`),
-          ilike(customers.drivingLicenceNumber, `%${q}%`),
+          ilike(customers.name, `%${escapedQ}%`),
+          ilike(customers.mobile, `%${escapedQ}%`),
+          ilike(customers.customerNumber, `%${escapedQ}%`),
+          ilike(customers.drivingLicenceNumber, `%${escapedQ}%`),
         )
       : undefined,
     statusFilter === "active"
@@ -112,12 +118,14 @@ export default async function CustomersPage({
           >
             {tCust("blacklist")}
           </Link>
-          <Link
-            href={`/${locale}/customers/new`}
-            className="min-h-11 rounded-lg bg-[var(--accent)] px-3 py-3 text-sm font-semibold text-black"
-          >
-            {tCust("newCustomer")}
-          </Link>
+          {canCreate && (
+            <Link
+              href={`/${locale}/customers/new`}
+              className="min-h-11 rounded-lg bg-[var(--accent)] px-3 py-3 text-sm font-semibold text-black"
+            >
+              {tCust("newCustomer")}
+            </Link>
+          )}
         </div>
       </div>
 
@@ -187,6 +195,8 @@ export default async function CustomersPage({
                     id={customer.id}
                     locale={locale}
                     canViewLedger={canViewLedger}
+                    canUpdate={canUpdate}
+                    canDelete={canDelete}
                     name={customer.name}
                     number={customer.customerNumber}
                     active={customer.isActive}

@@ -11,6 +11,7 @@ import { formatOmanDateTime, parseOmanDateTime } from "@/features/rentals/bookin
 import { formatOMR } from "@/features/rentals/calculations";
 import { can, requirePagePermission } from "@/lib/auth";
 import { translateSafe, translateStatus } from "@/lib/i18n-helpers";
+import { escapeLikePattern, isValidIsoDateString } from "@/lib/validation";
 
 const PAGE_SIZE = 15;
 const UUID_RE = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -39,24 +40,31 @@ export default async function FinancePage({
   const rows = await bookingRows(actor);
   const table = fine ? financeFines : payments;
   const dateColumn = fine ? financeFines.dateFrom : payments.receivedAt;
-  const parseFilter = (value: string | undefined) => {
+  const q = (query.q ?? "").trim().slice(0, 120);
+  let fromStr = query.from && isValidIsoDateString(query.from) ? query.from : "";
+  let toStr = query.to && isValidIsoDateString(query.to) ? query.to : "";
+  if (fromStr && toStr && fromStr > toStr) [fromStr, toStr] = [toStr, fromStr];
+  const parseFilter = (value: string) => {
     try {
-      return value && /^\d{4}-\d{2}-\d{2}$/.test(value)
-        ? parseOmanDateTime(`${value}T00:00`)
-        : undefined;
+      return value ? parseOmanDateTime(`${value}T00:00`) : undefined;
     } catch {
       return undefined;
     }
   };
-  const from = parseFilter(query.from),
-    to = parseFilter(query.to);
+  const from = parseFilter(fromStr),
+    to = parseFilter(toStr);
   const branchFilter = query.branch && UUID_RE.test(query.branch) ? query.branch : undefined;
   const methodFilter =
     !fine && METHODS.includes((query.method ?? "") as (typeof METHODS)[number])
       ? (query.method as (typeof METHODS)[number])
       : undefined;
+  const escapedQ = q ? `%${escapeLikePattern(q)}%` : "";
   const conditions = and(
-    actor.role === "SUPER_ADMIN" ? undefined : inArray(table.branchId, actor.branchIds),
+    actor.role === "SUPER_ADMIN"
+      ? undefined
+      : actor.branchIds.length
+        ? inArray(table.branchId, actor.branchIds)
+        : sql`false`,
     branchFilter ? eq(table.branchId, branchFilter) : undefined,
     methodFilter ? eq(payments.method, methodFilter) : undefined,
     fine
@@ -67,14 +75,12 @@ export default async function FinancePage({
       : module === "receipts"
         ? inArray(payments.kind, ["RECEIPT", "ADVANCE", "REVERSAL"])
         : eq(payments.kind, config.kind as "ADVANCE" | "RECEIPT" | "PAYBACK"),
-    query.q
+    escapedQ
       ? or(
-          ilike(rentals.agreementNumber, `%${query.q}%`),
-          ilike(customers.name, `%${query.q}%`),
-          ilike(vehicles.registrationNumber, `%${query.q}%`),
-          fine
-            ? ilike(financeFines.details, `%${query.q}%`)
-            : ilike(payments.receiptNumber, `%${query.q}%`),
+          ilike(rentals.agreementNumber, escapedQ),
+          ilike(customers.name, escapedQ),
+          ilike(vehicles.registrationNumber, escapedQ),
+          fine ? ilike(financeFines.details, escapedQ) : ilike(payments.receiptNumber, escapedQ),
         )
       : undefined,
     from ? gte(dateColumn, from) : undefined,
@@ -111,7 +117,11 @@ export default async function FinancePage({
       .where(
         and(
           eq(branches.isActive, true),
-          actor.role === "SUPER_ADMIN" ? undefined : inArray(branches.id, actor.branchIds),
+          actor.role === "SUPER_ADMIN"
+            ? undefined
+            : actor.branchIds.length
+              ? inArray(branches.id, actor.branchIds)
+              : sql`false`,
         ),
       )
       .orderBy(asc(branches.name)),
@@ -127,7 +137,9 @@ export default async function FinancePage({
               eq(financeFines.isDeleted, false),
               actor.role === "SUPER_ADMIN"
                 ? undefined
-                : inArray(financeFines.branchId, actor.branchIds),
+                : actor.branchIds.length
+                  ? inArray(financeFines.branchId, actor.branchIds)
+                  : sql`false`,
             ),
           )
       : [];
@@ -152,14 +164,19 @@ export default async function FinancePage({
     .filter(
       (row) =>
         can(actor, "finance", "create", row.rental.branchId) &&
-        (module !== "advance" || ["RESERVED", "ACTIVE"].includes(row.rental.status)),
+        (module !== "advance" || ["RESERVED", "ACTIVE"].includes(row.rental.status)) &&
+        (module !== "fine" || ["ACTIVE", "RETURNED"].includes(row.rental.status)),
     )
     .map(bookingOption);
+  const refundApprovalOptions =
+    module === "payback" && can(actor, "finance", "approve")
+      ? rows.filter((r) => can(actor, "finance", "approve", r.rental.branchId)).map(bookingOption)
+      : [];
   const href = (n: number) =>
     `/${locale}/finance/${module}?${new URLSearchParams({
-      ...(query.q ? { q: query.q } : {}),
-      ...(query.from ? { from: query.from } : {}),
-      ...(query.to ? { to: query.to } : {}),
+      ...(q ? { q } : {}),
+      ...(fromStr ? { from: fromStr } : {}),
+      ...(toStr ? { to: toStr } : {}),
       ...(branchFilter ? { branch: branchFilter } : {}),
       ...(methodFilter ? { method: methodFilter } : {}),
       page: String(n),
@@ -243,20 +260,23 @@ export default async function FinancePage({
         <details>
           <summary>{tFinance("approveRefundSummary")}</summary>
           <p>{tFinance("approveRefundNote")}</p>
-          <FinanceForm
-            operation="refund"
-            bookings={rows
-              .filter((r) => can(actor, "finance", "approve", r.rental.branchId))
-              .map(bookingOption)}
-          />
+          {refundApprovalOptions.length ? (
+            <FinanceForm operation="refund" bookings={refundApprovalOptions} />
+          ) : (
+            <p>{tFinance("noPermittedBookings")}</p>
+          )}
         </details>
       )}
-      <form className="grid gap-3 rounded-2xl border border-[var(--edge)] bg-[var(--surface)] p-4 sm:grid-cols-2 lg:grid-cols-6 print:hidden">
+      <form
+        key={`${q}|${branchFilter ?? ""}|${methodFilter ?? ""}|${fromStr}|${toStr}`}
+        className="grid gap-3 rounded-2xl border border-[var(--edge)] bg-[var(--surface)] p-4 sm:grid-cols-2 lg:grid-cols-6 print:hidden"
+      >
         <label className="text-xs text-[var(--muted)]">
           {tCommon("search")}
           <input
             name="q"
-            defaultValue={query.q}
+            maxLength={120}
+            defaultValue={q}
             placeholder={tFinance("searchPlaceholder")}
             className="mt-1 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-[var(--raised)] px-3 text-sm text-[var(--ink)]"
           />
@@ -298,7 +318,7 @@ export default async function FinancePage({
           <input
             type="date"
             name="from"
-            defaultValue={query.from}
+            defaultValue={fromStr}
             className="mt-1 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-[var(--raised)] px-3 text-sm text-[var(--ink)]"
           />
         </label>
@@ -307,7 +327,7 @@ export default async function FinancePage({
           <input
             type="date"
             name="to"
-            defaultValue={query.to}
+            defaultValue={toStr}
             className="mt-1 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-[var(--raised)] px-3 text-sm text-[var(--ink)]"
           />
         </label>
@@ -318,7 +338,7 @@ export default async function FinancePage({
           >
             {tCommon("search")}
           </button>
-          {(query.q || query.from || query.to || branchFilter || methodFilter) && (
+          {(q || fromStr || toStr || branchFilter || methodFilter) && (
             <Link
               href={`/${locale}/finance/${module}` as never}
               className="min-h-11 content-center rounded-lg border border-[var(--edge)] px-3 text-sm text-[var(--accent)]"

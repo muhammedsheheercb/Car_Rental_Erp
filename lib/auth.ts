@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { hash, verify } from "@node-rs/argon2";
-import { and, count, eq, gt, sql } from "drizzle-orm";
+import { and, count, eq, gt, lt, or, sql } from "drizzle-orm";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
@@ -145,16 +145,20 @@ export async function login(rawUsername: string, password: string) {
 
   const store = await cookies();
   const previousToken = store.get(COOKIE)?.value;
-  if (previousToken) {
-    await db.delete(sessions).where(eq(sessions.tokenHash, hashText(previousToken)));
-  }
-
+  const now = new Date();
   const token = randomBytes(32).toString("base64url");
-  await db.insert(sessions).values({
-    userId: user.id,
-    tokenHash: hashText(token),
-    expiresAt: new Date(Date.now() + SESSION_TTL_MS),
-    ipHash,
+  await db.transaction(async (tx) => {
+    const revokeConditions = [and(eq(sessions.userId, user.id), lt(sessions.expiresAt, now))];
+    if (previousToken) {
+      revokeConditions.push(eq(sessions.tokenHash, hashText(previousToken)));
+    }
+    await tx.delete(sessions).where(or(...revokeConditions));
+    await tx.insert(sessions).values({
+      userId: user.id,
+      tokenHash: hashText(token),
+      expiresAt: new Date(now.getTime() + SESSION_TTL_MS),
+      ipHash,
+    });
   });
   store.set(COOKIE, token, SESSION_COOKIE_OPTIONS);
   await audit("LOGIN_SUCCESS", "session", undefined, user.id);
@@ -275,7 +279,11 @@ export async function changePassword(
   currentPassword: string,
   newPassword: string,
 ) {
-  const [user] = await db.select().from(users).where(eq(users.id, identity.id)).limit(1);
+  const [user] = await db
+    .select()
+    .from(users)
+    .where(and(eq(users.id, identity.id), eq(users.isActive, true)))
+    .limit(1);
   if (!user || !(await passwordVerify(currentPassword, user.passwordHash))) return false;
   const nextPasswordHash = await passwordHash(newPassword);
   const ipHash = await requestIpHash();
