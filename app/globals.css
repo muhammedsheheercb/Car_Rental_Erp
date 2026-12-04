@@ -294,6 +294,191 @@ textarea:focus-visible {
   outline: 2px solid var(--accent);
 }
 
+/* MUSCAT CARS luxury loading animations (pure CSS, GPU-composited, reduced-motion safe) */
+@keyframes mc-shimmer-sweep {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes mc-progress-slide {
+  0% {
+    transform: translateX(-100%);
+  }
+  50% {
+    transform: translateX(85%);
+  }
+  100% {
+    transform: translateX(260%);
+  }
+}
+
+@keyframes mc-progress-slide-rtl {
+  0% {
+    transform: translateX(100%);
+  }
+  50% {
+    transform: translateX(-85%);
+  }
+  100% {
+    transform: translateX(-260%);
+  }
+}
+
+@keyframes mc-brand-fade-in {
+  from {
+    opacity: 0;
+    transform: scale(0.985) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes mc-car-glide {
+  0%,
+  100% {
+    transform: translateX(-5px);
+  }
+  50% {
+    transform: translateX(5px);
+  }
+}
+
+@keyframes mc-road-flow {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -48;
+  }
+}
+
+@keyframes mc-nav-dot-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 0.95;
+    transform: scale(1);
+  }
+}
+
+@keyframes mc-nav-dot-pulse {
+  0%,
+  100% {
+    opacity: 0.95;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.mc-shimmer {
+  background-color: #ece6db;
+  background-image: linear-gradient(
+    90deg,
+    #ece6db 0%,
+    #f6f2ea 45%,
+    #faf7f1 50%,
+    #f6f2ea 55%,
+    #ece6db 100%
+  );
+  background-size: 240% 100%;
+  animation: mc-shimmer-sweep 1.85s ease-in-out infinite;
+}
+
+[data-dark-surface] .mc-shimmer {
+  background-color: #1c1916;
+  background-image: linear-gradient(
+    90deg,
+    #1c1916 0%,
+    #26221d 45%,
+    #2d2822 50%,
+    #26221d 55%,
+    #1c1916 100%
+  );
+}
+
+.mc-progress-track {
+  position: relative;
+  overflow: hidden;
+  border-radius: 9999px;
+}
+
+.mc-progress-bar {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 38%;
+  border-radius: 9999px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    #9a7b4f 20%,
+    #cfa968 55%,
+    #e8cfa0 82%,
+    transparent 100%
+  );
+  animation: mc-progress-slide 1.55s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: transform;
+}
+
+[dir="rtl"] .mc-progress-bar {
+  animation-name: mc-progress-slide-rtl;
+}
+
+.mc-brand-enter {
+  animation: mc-brand-fade-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.mc-car-glide {
+  animation: mc-car-glide 2.6s ease-in-out infinite;
+  will-change: transform;
+}
+
+.mc-road-dash {
+  stroke-dasharray: 14 10;
+  animation: mc-road-flow 1.4s linear infinite;
+}
+
+.mc-nav-pending {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.mc-nav-pending[data-pending="true"] {
+  visibility: visible;
+  animation:
+    mc-nav-dot-in 180ms ease 120ms forwards,
+    mc-nav-dot-pulse 1.05s ease-in-out 300ms infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mc-shimmer,
+  .mc-progress-bar,
+  .mc-brand-enter,
+  .mc-car-glide,
+  .mc-road-dash,
+  .mc-nav-pending[data-pending="true"] {
+    animation: none;
+  }
+
+  .mc-progress-bar {
+    width: 60%;
+    transform: none;
+  }
+
+  .mc-nav-pending[data-pending="true"] {
+    opacity: 0.9;
+  }
+}
+
 @media (max-width: 1023px) {
   body:has([data-app-shell]) {
     padding-bottom: calc(5rem + env(safe-area-inset-bottom));

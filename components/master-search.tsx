@@ -3,6 +3,7 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState, useTransition } from "react";
+import { InlineLoadingBar } from "@/components/loading-ui";
 import {
   canonicalQuery,
   createUrlSyncGuard,
@@ -67,27 +68,30 @@ export function MasterSearch({
   }, [debouncedSearch, searchParams, syncGuard]);
 
   return (
-    <div className="flex w-full min-w-0 max-w-xl flex-col gap-2 min-[360px]:flex-row">
-      <input
-        value={value}
-        maxLength={120}
-        aria-label={placeholder ?? tMaster("searchPlaceholder")}
-        onChange={(event) => handleChange(event.target.value)}
-        placeholder={placeholder ?? tMaster("searchPlaceholder")}
-        className="min-h-11 min-w-0 flex-1 rounded-lg border border-[var(--edge)] bg-[var(--surface)] px-3"
-      />
-      {value && (
-        <button
-          type="button"
-          onClick={handleClear}
-          className="min-h-11 shrink-0 rounded-lg border border-[var(--edge)] px-4"
-        >
-          {tCommon("clear")}
-        </button>
-      )}
-      {pending && (
-        <span className="self-center text-xs text-[var(--muted)]">{tCommon("searching")}</span>
-      )}
+    <div className="w-full min-w-0 max-w-xl space-y-1.5" aria-busy={pending}>
+      <div className="flex w-full min-w-0 flex-col gap-2 min-[360px]:flex-row">
+        <input
+          value={value}
+          maxLength={120}
+          aria-label={placeholder ?? tMaster("searchPlaceholder")}
+          onChange={(event) => handleChange(event.target.value)}
+          placeholder={placeholder ?? tMaster("searchPlaceholder")}
+          className="min-h-11 min-w-0 flex-1 rounded-lg border border-[var(--edge)] bg-[var(--surface)] px-3"
+        />
+        {value && (
+          <button
+            type="button"
+            onClick={handleClear}
+            className="min-h-11 shrink-0 rounded-lg border border-[var(--edge)] px-4"
+          >
+            {tCommon("clear")}
+          </button>
+        )}
+        {pending && (
+          <span className="self-center text-xs text-[var(--muted)]">{tCommon("searching")}</span>
+        )}
+      </div>
+      <InlineLoadingBar pending={pending} />
     </div>
   );
 }

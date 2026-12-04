@@ -4,6 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useState, useTransition } from "react";
 import { CalendarInput } from "@/components/calendar-input";
+import { InlineLoadingBar } from "@/components/loading-ui";
 import { formatOmanDateTime } from "@/features/rentals/booking-calculations";
 import {
   PAYMENT_MODES,
@@ -195,6 +196,7 @@ export function ReportsControls({
 
   return (
     <div className="space-y-4 print:hidden" aria-busy={pending}>
+      <InlineLoadingBar pending={pending} />
       {/* 12-Report Selector */}
       <section className="rounded-2xl border border-[var(--edge)] bg-[var(--surface)] p-4">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">

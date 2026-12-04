@@ -3,6 +3,7 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState, useTransition } from "react";
+import { InlineLoadingBar } from "@/components/loading-ui";
 import {
   canonicalQuery,
   createUrlSyncGuard,
@@ -150,6 +151,7 @@ export function BlacklistControls({
       <p className="text-sm text-[var(--muted)]" role="status">
         {pending ? tBl("updatingRegister") : tBl("matchingRecords", { count: total })}
       </p>
+      <InlineLoadingBar pending={pending} />
     </div>
   );
 }

@@ -3,6 +3,7 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState, useTransition } from "react";
+import { InlineLoadingBar } from "@/components/loading-ui";
 import { translateStatus } from "@/lib/i18n-helpers";
 import {
   canonicalQuery,
@@ -164,6 +165,7 @@ export function BookingsControls({ total, branches }: { total: number; branches:
           </button>
         )}
       </div>
+      <InlineLoadingBar pending={pending} />
     </div>
   );
 }

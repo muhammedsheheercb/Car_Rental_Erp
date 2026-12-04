@@ -2087,5 +2087,16 @@
     "Mulkiya issuing detail must be at least 2 characters": "يجب أن تتكون تفاصيل إصدار الملكية من حرفين على الأقل.",
     "Mulkiya issuing detail must be 100 characters or fewer": "يجب ألا تتجاوز تفاصيل إصدار الملكية 100 حرف.",
     "Mulkiya issuing detail must contain letters and cannot be numbers only": "يجب أن تحتوي تفاصيل إصدار الملكية على حروف ولا يمكن أن تكون أرقاماً فقط."
+  },
+  "loading": {
+    "title": "جارٍ تحميل مسقط للسيارات...",
+    "subtitle": "جارٍ تجهيز مساحة عمل الأسطول",
+    "tagline": "نظام إدارة تأجير المركبات · عُمان",
+    "dashboard": "جارٍ تحميل نظرة عامة على الأسطول...",
+    "fleet": "جارٍ تحميل مركبات الأسطول...",
+    "rentals": "جارٍ تحميل الحجوزات وعقود الإيجار...",
+    "customers": "جارٍ تحميل سجل العملاء...",
+    "ledger": "جارٍ تحميل كشف حساب العميل...",
+    "workspace": "جارٍ تحميل مساحة العمل..."
   }
 }

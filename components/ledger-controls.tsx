@@ -3,6 +3,7 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState, useTransition } from "react";
+import { InlineLoadingBar } from "@/components/loading-ui";
 import { LEDGER_FILTER_TYPES, type LedgerFilterType } from "@/features/ledger/calculations";
 import { translateStatus } from "@/lib/i18n-helpers";
 import {
@@ -144,6 +145,7 @@ export function LedgerCustomerPicker({
           {tLedger("allCustomers")}
         </button>
       )}
+      <InlineLoadingBar pending={pending} className="md:col-span-full" />
     </div>
   );
 }

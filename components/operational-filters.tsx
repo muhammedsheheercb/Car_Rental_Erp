@@ -3,6 +3,7 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState, useTransition } from "react";
+import { InlineLoadingBar } from "@/components/loading-ui";
 import {
   canonicalQuery,
   createUrlSyncGuard,
@@ -124,20 +125,23 @@ export function OperationalFilters({ direction = "down" }: { direction?: "down" 
             </label>
           ))}
         </div>
-        <div className="mt-3 flex items-center justify-between">
-          <button
-            type="button"
-            onClick={() => {
-              const next: Record<string, string> = {};
-              setValues(next);
-              valuesRef.current = next;
-              apply(next);
-            }}
-            className="min-h-10 px-2 text-sm text-[var(--accent-ink)]"
-          >
-            {tCommon("clearFilters")}
-          </button>
-          {pending && <span className="text-xs text-[var(--muted)]">{tCommon("updating")}</span>}
+        <div className="mt-3 space-y-1.5">
+          <div className="flex items-center justify-between">
+            <button
+              type="button"
+              onClick={() => {
+                const next: Record<string, string> = {};
+                setValues(next);
+                valuesRef.current = next;
+                apply(next);
+              }}
+              className="min-h-10 px-2 text-sm text-[var(--accent-ink)]"
+            >
+              {tCommon("clearFilters")}
+            </button>
+            {pending && <span className="text-xs text-[var(--muted)]">{tCommon("updating")}</span>}
+          </div>
+          <InlineLoadingBar pending={pending} />
         </div>
       </div>
     </details>
