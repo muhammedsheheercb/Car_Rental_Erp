@@ -14,12 +14,12 @@ describe("MUSCAT CARS loading experience & skeletons", () => {
   });
 
   it("replaces the legacy generic blue loader with the unified MUSCAT CARS branded screen", () => {
-    const rootLoading = readFileSync("app/loading.tsx", "utf8");
-    const localeLoading = readFileSync("app/[locale]/loading.tsx", "utf8");
-    expect(rootLoading).toContain("BrandedLoadingScreen");
-    expect(localeLoading).toContain("BrandedLoadingScreen");
-    expect(localeLoading).not.toContain("bg-blue-600");
-    expect(localeLoading).not.toContain("Car Rental");
+    const entryLoading = readFileSync("app/[locale]/(entry)/loading.tsx", "utf8");
+    const authLoading = readFileSync("app/[locale]/(auth)/loading.tsx", "utf8");
+    expect(entryLoading).toContain("BrandedLoadingScreen");
+    expect(authLoading).toContain("BrandedLoadingScreen");
+    expect(authLoading).not.toContain("bg-blue-600");
+    expect(authLoading).not.toContain("Car Rental");
   });
 
   it("wires route-specific skeletons and default workspace skeleton from the single loading module", () => {
