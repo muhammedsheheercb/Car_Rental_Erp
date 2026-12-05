@@ -1,7 +1,35 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
+
+function NavPendingIndicator({ active, mobile = false }: { active: boolean; mobile?: boolean }) {
+  const { pending } = useLinkStatus();
+  if (mobile) {
+    return (
+      <span
+        aria-hidden="true"
+        data-pending={pending ? "true" : undefined}
+        className={`mb-1 h-1 w-4 rounded-full bg-[#CFA968] ${active ? "" : "mc-nav-pending"}`}
+      />
+    );
+  }
+  if (active) {
+    return (
+      <span
+        aria-hidden="true"
+        className="h-2 w-2 rounded-full bg-[#CFA968] shadow-[0_0_8px_rgba(207,169,104,0.7)]"
+      />
+    );
+  }
+  return (
+    <span
+      aria-hidden="true"
+      data-pending={pending ? "true" : undefined}
+      className="mc-nav-pending h-2 w-2 rounded-full bg-[#CFA968] shadow-[0_0_8px_rgba(207,169,104,0.7)]"
+    />
+  );
+}
 
 export type ConciergeNavItem = {
   href: string;
@@ -62,12 +90,7 @@ export function ConciergeSidebarNav({
                         {item.badge}
                       </span>
                     )}
-                    {active && (
-                      <span
-                        aria-hidden="true"
-                        className="h-2 w-2 rounded-full bg-[#CFA968] shadow-[0_0_8px_rgba(207,169,104,0.7)]"
-                      />
-                    )}
+                    <NavPendingIndicator active={active} />
                   </span>
                 </Link>
               );
@@ -104,9 +127,7 @@ export function ConciergeMobileNav({
               active ? "font-semibold text-[#CFA968]" : "text-[#9C968B] hover:text-[#F6F3EC]"
             }`}
           >
-            {active && (
-              <span aria-hidden="true" className="mb-1 h-1 w-4 rounded-full bg-[#CFA968]" />
-            )}
+            <NavPendingIndicator active={active} mobile />
             <span className="max-w-full truncate">{item.label}</span>
           </Link>
         );

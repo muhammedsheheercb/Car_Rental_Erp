@@ -2,6 +2,7 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { InlineLoadingBar } from "@/components/loading-ui";
 import {
   createUrlSyncGuard,
   hasSearchParamChanges,
@@ -260,6 +261,7 @@ export function FleetControls({
           </span>
         </div>
       </div>
+      <InlineLoadingBar pending={pending} />
     </div>
   );
 }

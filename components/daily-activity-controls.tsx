@@ -3,6 +3,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useState, useTransition } from "react";
+import { InlineLoadingBar } from "@/components/loading-ui";
 import { OmanDateTimePicker } from "@/components/oman-datetime-picker";
 import {
   ACTIVITY_CATEGORIES,
@@ -336,6 +337,7 @@ export function DailyActivityControls({
           </button>
         )}
       </div>
+      <InlineLoadingBar pending={pending} />
     </form>
   );
 }

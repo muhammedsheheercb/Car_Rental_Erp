@@ -7,6 +7,7 @@ import {
   searchCustomersAction,
 } from "@/app/[locale]/(protected)/customers/actions";
 import { FieldError, fieldErrorId } from "@/components/field-error";
+import { InlineLoadingBar } from "@/components/loading-ui";
 import { blacklistCreateSchema } from "@/features/customers/schemas";
 import { translateValidation } from "@/lib/i18n-helpers";
 import { SEARCH_DEBOUNCE_MS, useDebouncedCallback } from "@/lib/use-debounced-callback";
@@ -194,8 +195,9 @@ export function BlacklistPicker() {
                 </button>
               )}
             </div>
+            <InlineLoadingBar pending={searching} className="mt-2" />
             {searching && (
-              <p className="mt-2 text-xs text-[var(--muted)]">{tCommon("searching")}</p>
+              <p className="mt-1.5 text-xs text-[var(--muted)]">{tCommon("searching")}</p>
             )}
             <div className="mt-2 max-h-36 overflow-auto rounded-lg">
               {rows.map((row) => (

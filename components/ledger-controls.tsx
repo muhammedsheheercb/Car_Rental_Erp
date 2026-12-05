@@ -3,9 +3,11 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState, useTransition } from "react";
+import { InlineLoadingBar } from "@/components/loading-ui";
 import { LEDGER_FILTER_TYPES, type LedgerFilterType } from "@/features/ledger/calculations";
 import { translateStatus } from "@/lib/i18n-helpers";
 import {
+  canonicalQuery,
   createUrlSyncGuard,
   hasSearchParamChanges,
   SEARCH_DEBOUNCE_MS,
@@ -38,16 +40,19 @@ export function LedgerCustomerPicker({
   const [pending, startTransition] = useTransition();
   const [query, setQuery] = useState(initialQuery);
   const queryRef = useRef(query);
+  const activeParamsRef = useRef(new URLSearchParams(searchParams.toString()));
   const [syncGuard] = useState(createUrlSyncGuard);
 
   const commitQuery = (value: string) => {
-    if (!hasSearchParamChanges(searchParams, { q: value })) return;
-    const next = new URLSearchParams(searchParams.toString());
+    const base = activeParamsRef.current;
+    if (!hasSearchParamChanges(base, { q: value })) return;
+    const next = new URLSearchParams(base.toString());
     const trimmed = value.trim();
     if (trimmed) next.set("q", trimmed);
     else next.delete("q");
     next.delete("page");
-    syncGuard.markDispatched(trimmed);
+    activeParamsRef.current = next;
+    syncGuard.markDispatched(canonicalQuery(next));
     startTransition(() => {
       router.replace(`${pathname}${next.size ? `?${next.toString()}` : ""}` as never, {
         scroll: false,
@@ -61,10 +66,15 @@ export function LedgerCustomerPicker({
   );
 
   useEffect(() => {
-    if (!syncGuard.shouldSyncFromUrl(initialQuery.trim(), debouncedSearch.isPending())) return;
-    setQuery(initialQuery);
-    queryRef.current = initialQuery;
-  }, [debouncedSearch, initialQuery, syncGuard]);
+    const urlParams = new URLSearchParams(searchParams.toString());
+    if (!syncGuard.shouldSyncFromUrl(canonicalQuery(urlParams), debouncedSearch.isPending())) {
+      return;
+    }
+    activeParamsRef.current = urlParams;
+    const nextQ = urlParams.get("q") ?? "";
+    setQuery(nextQ);
+    queryRef.current = nextQ;
+  }, [debouncedSearch, searchParams, syncGuard]);
 
   const handleQueryChange = (value: string) => {
     setQuery(value);
@@ -78,7 +88,8 @@ export function LedgerCustomerPicker({
     const trimmed = queryRef.current.trim();
     if (trimmed) next.set("q", trimmed);
     if (nextCustomerId) next.set("customerId", nextCustomerId);
-    syncGuard.markDispatched(trimmed);
+    activeParamsRef.current = next;
+    syncGuard.markDispatched(canonicalQuery(next));
     startTransition(() => {
       router.push(`${pathname}${next.size ? `?${next.toString()}` : ""}` as never);
     });
@@ -134,6 +145,7 @@ export function LedgerCustomerPicker({
           {tLedger("allCustomers")}
         </button>
       )}
+      <InlineLoadingBar pending={pending} className="md:col-span-full" />
     </div>
   );
 }

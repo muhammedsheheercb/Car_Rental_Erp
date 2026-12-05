@@ -2087,5 +2087,24 @@
     "Mulkiya issuing detail must be at least 2 characters": "Mulkiya issuing detail must be at least 2 characters.",
     "Mulkiya issuing detail must be 100 characters or fewer": "Mulkiya issuing detail must be 100 characters or fewer.",
     "Mulkiya issuing detail must contain letters and cannot be numbers only": "Mulkiya issuing detail must contain letters and cannot be numbers only."
+  },
+  "loading": {
+    "title": "Loading MUSCAT CARS...",
+    "subtitle": "Preparing your fleet workspace",
+    "tagline": "OMAN FLEET ERP",
+    "dashboard": "Loading fleet overview...",
+    "fleet": "Loading fleet vehicles...",
+    "rentals": "Loading bookings & rental agreements...",
+    "customers": "Loading customer directory...",
+    "ledger": "Loading customer ledger...",
+    "workspace": "Loading workspace..."
+  },
+  "notFoundPage": {
+    "badge": "ERROR 404 · ROUTE NOT FOUND",
+    "title": "Page Not Found",
+    "description": "The page you're looking for doesn't exist, may have been moved, or is temporarily unavailable.",
+    "backToDashboard": "Back to Dashboard",
+    "goBack": "Go Back",
+    "tagline": "OMAN FLEET ERP"
   }
 }

@@ -3,7 +3,9 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState, useTransition } from "react";
+import { InlineLoadingBar } from "@/components/loading-ui";
 import {
+  canonicalQuery,
   createUrlSyncGuard,
   hasSearchParamChanges,
   SEARCH_DEBOUNCE_MS,
@@ -28,6 +30,7 @@ export function BlacklistControls({
   const [pending, start] = useTransition();
   const [query, setQuery] = useState(params.get("q") ?? "");
   const queryRef = useRef(query);
+  const activeParamsRef = useRef(new URLSearchParams(params.toString()));
   const [syncGuard] = useState(createUrlSyncGuard);
   const status = params.get("status") ?? "all";
 
@@ -37,18 +40,21 @@ export function BlacklistControls({
     ["removed", tStatus("REMOVED")],
   ] as const;
 
-  const commitNavigate = (nextQuery: string, nextStatus = status) => {
-    if (!hasSearchParamChanges(params, { q: nextQuery, status: nextStatus }, { status: "all" })) {
+  const commitNavigate = (nextQuery: string, nextStatus?: string) => {
+    const base = activeParamsRef.current;
+    const resolvedStatus = nextStatus ?? base.get("status") ?? "all";
+    if (!hasSearchParamChanges(base, { q: nextQuery, status: resolvedStatus }, { status: "all" })) {
       return;
     }
-    const next = new URLSearchParams(params.toString());
+    const next = new URLSearchParams(base.toString());
     const trimmed = nextQuery.trim();
     if (trimmed) next.set("q", trimmed);
     else next.delete("q");
-    if (nextStatus !== "all") next.set("status", nextStatus);
+    if (resolvedStatus !== "all") next.set("status", resolvedStatus);
     else next.delete("status");
     next.delete("page");
-    syncGuard.markDispatched(trimmed);
+    activeParamsRef.current = next;
+    syncGuard.markDispatched(canonicalQuery(next));
     start(() => router.replace(`${pathname}${next.size ? `?${next}` : ""}`));
   };
 
@@ -57,14 +63,18 @@ export function BlacklistControls({
     SEARCH_DEBOUNCE_MS,
   );
 
-  const navigate = (nextQuery: string, nextStatus = status) => {
+  const navigate = (nextQuery: string, nextStatus?: string) => {
     debouncedSearch.cancel();
     commitNavigate(nextQuery, nextStatus);
   };
 
   useEffect(() => {
-    const nextQ = params.get("q") ?? "";
-    if (!syncGuard.shouldSyncFromUrl(nextQ.trim(), debouncedSearch.isPending())) return;
+    const urlParams = new URLSearchParams(params.toString());
+    if (!syncGuard.shouldSyncFromUrl(canonicalQuery(urlParams), debouncedSearch.isPending())) {
+      return;
+    }
+    activeParamsRef.current = urlParams;
+    const nextQ = urlParams.get("q") ?? "";
     setQuery(nextQ);
     queryRef.current = nextQ;
   }, [debouncedSearch, params, syncGuard]);
@@ -141,6 +151,7 @@ export function BlacklistControls({
       <p className="text-sm text-[var(--muted)]" role="status">
         {pending ? tBl("updatingRegister") : tBl("matchingRecords", { count: total })}
       </p>
+      <InlineLoadingBar pending={pending} />
     </div>
   );
 }
