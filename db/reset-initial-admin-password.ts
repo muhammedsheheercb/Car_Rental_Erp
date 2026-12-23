@@ -1,6 +1,6 @@
-import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
 import { env } from "@/lib/env";
+import { hashPassword } from "@/lib/password";
 import { db } from "./client";
 import { sessions, users } from "./schema";
 
@@ -17,7 +17,7 @@ async function resetInitialAdminPassword() {
     await tx
       .update(users)
       .set({
-        passwordHash: await hash(env.INITIAL_SUPER_ADMIN_PASSWORD as string, {
+        passwordHash: await hashPassword(env.INITIAL_SUPER_ADMIN_PASSWORD as string, {
           memoryCost: 19456,
           timeCost: 2,
           parallelism: 1,

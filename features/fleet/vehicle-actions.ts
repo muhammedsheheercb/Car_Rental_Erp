@@ -1,9 +1,5 @@
 export type VehicleOperationalStatus =
-  | "AVAILABLE"
-  | "RESERVED"
-  | "ON_RENT"
-  | "SERVICE_OR_TRANSFER"
-  | "INACTIVE";
+  "AVAILABLE" | "RESERVED" | "ON_RENT" | "SERVICE_OR_TRANSFER" | "INACTIVE";
 
 type VehicleActionKey =
   | "booking"

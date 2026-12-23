@@ -81,13 +81,7 @@ export function TransferForm({
     | undefined;
   let calcError = "";
   type CalcErrorField =
-    | "endingKm"
-    | "newStartingKm"
-    | "damage"
-    | "washing"
-    | "petrol"
-    | "received"
-    | null;
+    "endingKm" | "newStartingKm" | "damage" | "washing" | "petrol" | "received" | null;
   let calcErrorField: CalcErrorField = null as CalcErrorField;
   try {
     const parsedEndingKm = parseStrictIntegerValue(endingKm, rental.startingKm, MAX_BAISA);

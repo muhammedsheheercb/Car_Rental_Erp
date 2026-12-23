@@ -1,4 +1,5 @@
 # Car_Rental_Erp
+
 Car Rental Billing PWA
 
 ## Local configuration
@@ -8,6 +9,7 @@ Copy `.env.example` to `.env`, set the Neon `DATABASE_URL`, and generate a uniqu
 start without these values; this prevents accidental use of an insecure session secret
 or an unknown database. Run `npm run db:migrate`, then use `npm run db:seed-admin` once
 after setting the initial administrator variables.
+
 # Customer rental identity rule
 
 A customer can be created with any combination of Civil ID, passport, and visa. Before a rental is confirmed, require a current driving licence, licence front/back images, customer signature, and at least one current identity document applicable to the customer. Booking/rental confirmation must call `assertCustomerCanBeBooked(customerId)` inside its transaction; it blocks active blacklist entries and returns the recorded reason.

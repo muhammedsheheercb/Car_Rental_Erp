@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "opennextjs-cloudflare build",
+    "build:next": "next build",
     "start": "next start",
     "cf:build": "opennextjs-cloudflare build",
     "cf:preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
@@ -26,7 +27,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1144.0",
-    "@node-rs/argon2": "^2.0.2",
+    "@noble/hashes": "^2.5.1",
     "@opennextjs/cloudflare": "^1.21.2",
     "@radix-ui/react-alert-dialog": "^1.1.14",
     "@radix-ui/react-toast": "^1.2.14",

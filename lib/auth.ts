@@ -1,6 +1,5 @@
 import "server-only";
 import { createHash, createHmac, randomBytes } from "node:crypto";
-import { hash, verify } from "@node-rs/argon2";
 import { and, count, eq, gt, lt, or, sql } from "drizzle-orm";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -18,6 +17,7 @@ import {
   users,
 } from "@/db/schema";
 import { env } from "@/lib/env";
+import { hashPassword, verifyPassword } from "@/lib/password";
 
 const COOKIE = "muscat_cars_session";
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
@@ -33,9 +33,9 @@ const hashText = (value: string) => createHash("sha256").update(value).digest("h
 const hashIp = (ip: string) => createHmac("sha256", env.SESSION_SECRET).update(ip).digest("hex");
 
 export const passwordHash = (password: string) =>
-  hash(password, { memoryCost: 19456, timeCost: 2, parallelism: 1 });
+  hashPassword(password, { memoryCost: 19456, timeCost: 2, parallelism: 1 });
 const passwordVerify = (password: string, passwordHashValue: string) =>
-  verify(passwordHashValue, password);
+  verifyPassword(passwordHashValue, password);
 
 let dummyHashPromise: Promise<string> | null = null;
 function getDummyPasswordHash(): Promise<string> {

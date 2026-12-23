@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { hash, verify } from "@node-rs/argon2";
+import { hashPassword as hash, verifyPassword as verify } from "@/lib/password";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { userSchema } from "@/features/admin/schemas";
 import {
@@ -511,7 +511,7 @@ describe("Authentication Module — Secure Password Hashing, HTML5 & Safe Practi
 
   it("verifies safe authentication practices in lib/auth.ts and absence of forgot-password routes", () => {
     const authSrc = readFileSync(path.join(process.cwd(), "lib/auth.ts"), "utf8");
-    expect(authSrc).toContain('from "@node-rs/argon2"');
+    expect(authSrc).toContain('from "@/lib/password"');
     expect(authSrc).toContain("getDummyPasswordHash");
     expect(authSrc).toContain("httpOnly: true");
     expect(authSrc).toContain('sameSite: "lax"');
