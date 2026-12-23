@@ -11,6 +11,9 @@ importers:
       '@aws-sdk/client-s3':
         specifier: ^3.1144.0
         version: 3.1196.0
+      '@neondatabase/serverless':
+        specifier: ^1.2.2
+        version: 1.2.2
       '@noble/hashes':
         specifier: ^2.5.1
         version: 2.5.1
@@ -28,7 +31,7 @@ importers:
         version: 0.13.11(typescript@5.9.3)(zod@4.6.7)
       drizzle-orm:
         specifier: ^0.44.5
-        version: 0.44.7(@cloudflare/workers-types@5.20261217.1)(postgres@3.4.11)
+        version: 0.44.7(@cloudflare/workers-types@5.20261217.1)(@neondatabase/serverless@1.2.2)(postgres@3.4.11)
       next:
         specifier: ^16.0.1
         version: 16.5.3(@playwright/test@1.66.1)(@types/node@24.19.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -1300,6 +1303,10 @@ packages:
     peerDependencies:
       '@emnapi/core': ^1.7.1 || 2.0.0-beta.2 || 2.0.0-beta.3 || 2.0.0-beta.4 || 2.0.0-beta.5 || 2.0.0-beta.6
       '@emnapi/runtime': ^1.7.1 || 2.0.0-beta.2 || 2.0.0-beta.3 || 2.0.0-beta.4 || 2.0.0-beta.5 || 2.0.0-beta.6
+
+  '@neondatabase/serverless@1.2.2':
+    resolution: {integrity: sha512-Zkq+/V9o34IKntqe8c0JMjxQ+MLF/t695x4IXHMKchHk/rn8rqpC1oZ3qouh1UFMDr/nRlrCtSlcsaxTmeclJg==}
+    engines: {node: '>=19.0.0'}
 
   '@next/env@16.5.3':
     resolution: {integrity: sha512-nbG6LWUHzmaOmclRdHMWDlSUXqnCcYGlnDjSWCWt5YeuKNsRec3GQaBuG6mdK1lDYPnGTm6eurl7qbI4rwadwA==}
@@ -4921,6 +4928,8 @@ snapshots:
       '@tybys/wasm-util': 0.10.5
     optional: true
 
+  '@neondatabase/serverless@1.2.2': {}
+
   '@next/env@16.5.3': {}
 
   '@next/safe-image-optimization-darwin-arm64@0.0.5':
@@ -6036,9 +6045,10 @@ snapshots:
       esbuild: 0.25.12
       tsx: 4.23.16
 
-  drizzle-orm@0.44.7(@cloudflare/workers-types@5.20261217.1)(postgres@3.4.11):
+  drizzle-orm@0.44.7(@cloudflare/workers-types@5.20261217.1)(@neondatabase/serverless@1.2.2)(postgres@3.4.11):
     optionalDependencies:
       '@cloudflare/workers-types': 5.20261217.1
+      '@neondatabase/serverless': 1.2.2
       postgres: 3.4.11
 
   dunder-proto@1.0.1:

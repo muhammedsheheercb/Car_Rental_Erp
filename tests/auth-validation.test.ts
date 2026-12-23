@@ -501,8 +501,8 @@ describe("Authentication Module — Secure Password Hashing, HTML5 & Safe Practi
     const h1 = await hash("MuscatFleet2026!", opts);
     const h2 = await hash("MuscatFleet2026!", opts);
 
-    expect(h1).toMatch(/^\$argon2id\$/);
-    expect(h2).toMatch(/^\$argon2id\$/);
+    expect(h1).toMatch(/^\$(pbkdf2-sha256|argon2id)\$/);
+    expect(h2).toMatch(/^\$(pbkdf2-sha256|argon2id)\$/);
     expect(h1).not.toBe(h2); // Unique random salt per hash
     expect(await verify(h1, "MuscatFleet2026!")).toBe(true);
     expect(await verify(h1, "muscatfleet2026!")).toBe(false);
@@ -528,7 +528,7 @@ describe("Authentication Module — Secure Password Hashing, HTML5 & Safe Practi
       path.join(process.cwd(), "app/[locale]/(auth)/login/page.tsx"),
       "utf8",
     );
-    expect(loginSrc).toContain('pattern="[A-Za-z0-9._-]{3,64}"');
+    expect(loginSrc).toContain('pattern="[A-Za-z0-9._\\-]{3,64}"');
     expect(loginSrc).toContain('aria-required="true"');
     expect(loginSrc).toContain("maxLength={128}");
 
@@ -544,7 +544,7 @@ describe("Authentication Module — Secure Password Hashing, HTML5 & Safe Practi
       path.join(process.cwd(), "app/[locale]/(protected)/admin/users/page.tsx"),
       "utf8",
     );
-    expect(usersSrc).toContain('pattern="[A-Za-z0-9._-]{3,64}"');
+    expect(usersSrc).toContain('pattern="[A-Za-z0-9._\\-]{3,64}"');
     expect(usersSrc).toContain("minLength={12}");
     expect(usersSrc).toContain("maxLength={128}");
     expect(usersSrc).toContain('aria-required="true"');

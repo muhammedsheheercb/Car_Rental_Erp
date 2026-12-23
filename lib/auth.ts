@@ -160,6 +160,13 @@ export async function login(rawUsername: string, password: string) {
       expiresAt: new Date(now.getTime() + SESSION_TTL_MS),
       ipHash,
     });
+    if (user.passwordHash.startsWith("$argon2id$")) {
+      const upgradedHash = await passwordHash(password);
+      await tx
+        .update(users)
+        .set({ passwordHash: upgradedHash, updatedAt: now })
+        .where(eq(users.id, user.id));
+    }
   });
   store.set(COOKIE, token, SESSION_COOKIE_OPTIONS);
   await audit("LOGIN_SUCCESS", "session", undefined, user.id);
