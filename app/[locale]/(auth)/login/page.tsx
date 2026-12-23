@@ -72,7 +72,7 @@ export default function LoginPage() {
             autoComplete="username"
             minLength={3}
             maxLength={64}
-            pattern="[A-Za-z0-9._-]{3,64}"
+            pattern="[A-Za-z0-9._\-]{3,64}"
             value={username}
             onChange={(event) => {
               setUsername(event.target.value);

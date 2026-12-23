@@ -394,7 +394,7 @@ export default async function UsersPage({
               aria-required="true"
               minLength={3}
               maxLength={64}
-              pattern="[A-Za-z0-9._-]{3,64}"
+              pattern="[A-Za-z0-9._\-]{3,64}"
               autoComplete="off"
               placeholder={tAdmin("usernamePlaceholder")}
               className="mt-2 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-black/20 px-3"
