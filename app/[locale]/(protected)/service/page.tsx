@@ -202,13 +202,13 @@ export default async function ServicePage({
           defaultValue={q}
           placeholder={tService("searchPlaceholder")}
           aria-label={tCommon("search")}
-          className="min-h-11 rounded-lg border border-[var(--edge)] bg-[var(--surface)] px-3 text-sm"
+          className="min-h-11 w-full min-w-0 rounded-lg border border-[var(--edge)] bg-[var(--surface)] px-3 text-sm"
         />
         <select
           name="status"
           defaultValue={statusFilter}
           aria-label={tCommon("status")}
-          className="min-h-11 rounded-lg border border-[var(--edge)] bg-[var(--surface)] px-3 text-sm"
+          className="min-h-11 w-full min-w-0 rounded-lg border border-[var(--edge)] bg-[var(--surface)] px-3 text-sm"
         >
           <option value="">{tCommon("allStatuses")}</option>
           <option value="SCHEDULED">{tStatus("SCHEDULED")}</option>
@@ -220,7 +220,7 @@ export default async function ServicePage({
           name="branch"
           defaultValue={branchFilter}
           aria-label={tCommon("branch")}
-          className="min-h-11 rounded-lg border border-[var(--edge)] bg-[var(--surface)] px-3 text-sm"
+          className="min-h-11 w-full min-w-0 rounded-lg border border-[var(--edge)] bg-[var(--surface)] px-3 text-sm"
         >
           <option value="">{tCommon("allBranches")}</option>
           {branchOptions.map((b) => (

@@ -4,7 +4,7 @@ import { getTranslations } from "next-intl/server";
 import { BrandDeleteButton } from "@/components/brand-delete-button";
 import { BrandEditButton } from "@/components/brand-edit-button";
 import { MasterSearch } from "@/components/master-search";
-import { TrimmedForm } from "@/components/trimmed-form";
+import { TrimmedForm, TrimmedSubmitButton } from "@/components/trimmed-form";
 import { db } from "@/db/client";
 import { vehicleBrands, vehicleModels } from "@/db/schema";
 import { can, requirePagePermission } from "@/lib/auth";
@@ -213,12 +213,9 @@ export default async function VehicleMaster({
               className="mt-2 min-h-28 w-full rounded-lg border border-[var(--edge)] bg-black/20 p-3"
             />
           </label>
-          <button
-            type="submit"
-            className="mt-5 min-h-11 w-full rounded-lg bg-[var(--accent)] font-semibold text-black"
-          >
+          <TrimmedSubmitButton className="mt-5 min-h-11 w-full rounded-lg bg-[var(--accent)] font-semibold text-black">
             {tMaster("saveBrand")}
-          </button>
+          </TrimmedSubmitButton>
         </TrimmedForm>
       )}
     </div>

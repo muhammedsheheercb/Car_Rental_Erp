@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { settingsAction } from "@/app/[locale]/(protected)/settings/actions";
+import { ButtonSpinner } from "@/components/button-spinner";
 import { FieldError, fieldErrorId } from "@/components/field-error";
+import { useActionToast } from "@/components/toast";
 import { settingsPasswordSchema, userPreferencesSchema } from "@/features/auth/schemas";
 import { INITIAL_ACTION_STATE } from "@/lib/action-state";
 import { translateValidation } from "@/lib/i18n-helpers";
@@ -16,6 +18,7 @@ export function ChangePasswordForm() {
   const tAuth = useTranslations("auth");
   const tAdmin = useTranslations("admin");
   const [state, action, pending] = useActionState(settingsAction, INITIAL_ACTION_STATE);
+  useActionToast(state);
   const [showPasswords, setShowPasswords] = useState(false);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -167,9 +170,11 @@ export function ChangePasswordForm() {
       <button
         type="submit"
         disabled={pending}
-        className="min-h-11 rounded-lg bg-[var(--accent)] px-4 text-sm font-semibold text-black disabled:opacity-50"
+        aria-busy={pending || undefined}
+        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[var(--accent)] px-4 text-sm font-semibold text-black disabled:cursor-not-allowed disabled:opacity-60"
       >
-        {pending ? tSettings("updatingPassword") : tSettings("updatePassword")}
+        {pending && <ButtonSpinner />}
+        <span>{pending ? tSettings("updatingPassword") : tSettings("updatePassword")}</span>
       </button>
     </form>
   );
@@ -189,6 +194,7 @@ export function PreferencesForm({
   const tSettings = useTranslations("settings");
   const tCommon = useTranslations("common");
   const [state, action, pending] = useActionState(settingsAction, INITIAL_ACTION_STATE);
+  useActionToast(state);
   const [tableDensity, setTableDensity] = useState(initialPreferences.tableDensity);
   const [dateFormat, setDateFormat] = useState(initialPreferences.dateFormat);
   const { fieldErrors, formError, clearField, validate } = useFormValidation(

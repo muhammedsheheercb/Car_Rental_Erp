@@ -5,7 +5,9 @@ import {
   saveCustomerAction,
   uploadCustomerDocumentAction,
 } from "@/app/[locale]/(protected)/customers/actions";
+import { ButtonSpinner } from "@/components/button-spinner";
 import { FieldError, fieldErrorId } from "@/components/field-error";
+import { queueFlashToast, useToast } from "@/components/toast";
 import { customerSchema } from "@/features/customers/schemas";
 import { translateValidation } from "@/lib/i18n-helpers";
 import { useFormValidation } from "@/lib/use-form-validation";
@@ -31,7 +33,7 @@ const fields = [
 ] as const;
 const MAX_LENGTHS: Record<string, number> = {
   name: 160,
-  mobile: 20,
+  mobile: 15,
   email: 254,
   address: 500,
   remarks: 2000,
@@ -72,9 +74,16 @@ export function CustomerWizard({
   const tCommon = useTranslations("common");
   const formRef = useRef<HTMLFormElement>(null);
   const [step, setStep] = useState(1);
-  const [data, setData] = useState<Record<string, string>>(initialData ?? {});
+  const [data, setData] = useState<Record<string, string>>(() => {
+    if (!initialData) return {};
+    return {
+      ...initialData,
+      ...(initialData.mobile ? { mobile: initialData.mobile.replace(/\D/g, "").slice(0, 15) } : {}),
+    };
+  });
   const [dirtyDetails, setDirtyDetails] = useState(!customerId);
   const [pending, start] = useTransition();
+  const { show } = useToast();
   const [savedCustomerId, setSavedCustomerId] = useState(customerId);
   const [documentFiles, setDocumentFiles] = useState<
     Record<string, { file: File; width: number; height: number }>
@@ -135,6 +144,7 @@ export function CustomerWizard({
         const saved = await saveCustomerAction(buildPayload(), currentId);
         if (!saved.ok || !saved.id) {
           setErrors(saved.message, saved.fieldErrors ?? {});
+          show(saved.message, "error", `cust-err-${Date.now()}`);
           setStep(1);
           return;
         }
@@ -153,16 +163,24 @@ export function CustomerWizard({
         );
         if (!result.ok) {
           setErrors(result.message);
+          show(result.message, "error", `cust-doc-err-${Date.now()}`);
           return;
         }
         setUploadedTypes((old) => ({ ...old, [type]: true }));
       }
-      if (onSuccess) onSuccess("Customer saved with documents.");
+      const successMsg = customerId
+        ? "Customer updated successfully."
+        : "Customer saved with documents.";
+      if (onSuccess) onSuccess(successMsg);
       else if (returnTo) {
+        queueFlashToast(successMsg, "success");
         const target = new URL(returnTo, window.location.origin);
         target.searchParams.set("customerId", currentId);
         window.location.assign(`${target.pathname}${target.search}`);
-      } else window.location.assign(`/${locale}/customers`);
+      } else {
+        queueFlashToast(successMsg, "success");
+        window.location.assign(`/${locale}/customers`);
+      }
     });
   };
 
@@ -250,12 +268,27 @@ export function CustomerWizard({
                     name={key}
                     required={required}
                     type={key === "mobile" ? "tel" : (type ?? (key === "email" ? "email" : "text"))}
-                    inputMode={key === "mobile" ? "tel" : undefined}
+                    inputMode={key === "mobile" ? "numeric" : undefined}
+                    pattern={key === "mobile" ? "[0-9]{8,15}" : undefined}
+                    minLength={key === "mobile" ? 8 : undefined}
                     maxLength={MAX_LENGTHS[key]}
                     aria-invalid={Boolean(fieldErrors[key]) || undefined}
                     aria-describedby={fieldErrors[key] ? fieldErrorId("cust", key) : undefined}
                     value={data[key] ?? ""}
-                    onChange={(e) => set(key, e.target.value)}
+                    onKeyDown={
+                      key === "mobile"
+                        ? (e) => {
+                            if (e.key === " ") e.preventDefault();
+                          }
+                        : undefined
+                    }
+                    onChange={(e) => {
+                      const nextValue =
+                        key === "mobile"
+                          ? e.target.value.replace(/\D/g, "").slice(0, 15)
+                          : e.target.value;
+                      set(key, nextValue);
+                    }}
                     className="mt-2 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-black/20 px-3"
                   />
                 )}
@@ -274,6 +307,7 @@ export function CustomerWizard({
                 key={key}
                 label={tWiz(labelKey)}
                 required={required}
+                allowDrawSignature={key === "SIGNATURE"}
                 existing={existingDocuments.find((document) => document.type === key)}
                 onStatusChange={({ compressing }) =>
                   setCompressingDocs((old) => ({ ...old, [key]: compressing }))
@@ -308,24 +342,30 @@ export function CustomerWizard({
               key="cust-continue"
               type="submit"
               disabled={pending}
-              className="min-h-11 rounded-lg bg-[var(--accent)] px-4 text-black disabled:opacity-60"
+              aria-busy={pending || undefined}
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[var(--accent)] px-4 font-semibold text-black disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {pending ? tCommon("saving") : tCommon("continue")}
+              {pending && <ButtonSpinner />}
+              <span>{pending ? tCommon("saving") : tCommon("continue")}</span>
             </button>
           ) : (
             <button
               key="cust-submit"
               type="submit"
               disabled={pending || anyCompressing}
-              className="min-h-11 rounded-lg bg-[var(--accent)] px-4 text-black disabled:opacity-60"
+              aria-busy={pending || undefined}
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[var(--accent)] px-4 font-semibold text-black disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {pending
-                ? customerId
-                  ? tCommon("updating")
-                  : tCommon("saving")
-                : customerId
-                  ? tWiz("updateCustomer")
-                  : tWiz("createCustomer")}
+              {pending && <ButtonSpinner />}
+              <span>
+                {pending
+                  ? customerId
+                    ? tCommon("updating")
+                    : tCommon("saving")
+                  : customerId
+                    ? tWiz("updateCustomer")
+                    : tWiz("createCustomer")}
+              </span>
             </button>
           )}
         </div>

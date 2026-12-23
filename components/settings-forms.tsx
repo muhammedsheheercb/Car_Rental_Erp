@@ -2,7 +2,10 @@
 import { useTranslations } from "next-intl";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { settingsAction } from "@/app/[locale]/(protected)/settings/actions";
+import { ButtonSpinner } from "@/components/button-spinner";
 import { FieldError, fieldErrorId } from "@/components/field-error";
+import { useActionToast } from "@/components/toast";
+import { DEFAULT_DOCUMENT_TERMS, documentTermsSchema } from "@/features/documents/terms-schema";
 import { fleetAlertsSchema } from "@/features/maintenance/schemas";
 import { signatureUploadSchema } from "@/features/signatures/schemas";
 import { INITIAL_ACTION_STATE } from "@/lib/action-state";
@@ -21,6 +24,7 @@ export function AlertSettingsForm({
   const tSettings = useTranslations("settings");
   const tCommon = useTranslations("common");
   const [state, action, pending] = useActionState(settingsAction, INITIAL_ACTION_STATE);
+  useActionToast(state);
   const [kmValue, setKmValue] = useState(String(nearServiceKm));
   const [daysValue, setDaysValue] = useState(String(expirySoonDays));
   const { fieldErrors, formError, clearField, validate } = useFormValidation(
@@ -121,10 +125,116 @@ export function AlertSettingsForm({
       )}
       <button
         type="submit"
-        className="min-h-11 rounded-lg bg-[var(--accent)] px-4 text-sm font-semibold text-black disabled:opacity-50"
+        aria-busy={pending || undefined}
+        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[var(--accent)] px-4 text-sm font-semibold text-black disabled:cursor-not-allowed disabled:opacity-60"
         disabled={pending}
       >
-        {pending ? tCommon("saving") : tSettings("saveThresholds")}
+        {pending && <ButtonSpinner />}
+        <span>{pending ? tCommon("saving") : tSettings("saveThresholds")}</span>
+      </button>
+    </form>
+  );
+}
+
+export function DocumentTermsForm({ initialTerms }: { initialTerms: string }) {
+  const t = useTranslations();
+  const tSettings = useTranslations("settings");
+  const tCommon = useTranslations("common");
+  const [state, action, pending] = useActionState(settingsAction, INITIAL_ACTION_STATE);
+  useActionToast(state);
+  const [termsText, setTermsText] = useState(initialTerms);
+  const { fieldErrors, formError, clearField, validate } = useFormValidation(
+    state.fieldErrors,
+    state.error,
+  );
+
+  useEffect(() => {
+    setTermsText(initialTerms);
+  }, [initialTerms]);
+
+  const validateBeforeSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    const check = validate(
+      documentTermsSchema,
+      { termsText },
+      "Enter valid Terms & Conditions.",
+      event.currentTarget,
+    );
+    if (!check.ok) {
+      event.preventDefault();
+    }
+  };
+
+  const showSummaryError = Boolean(formError && !Object.values(fieldErrors).includes(formError));
+
+  return (
+    <form
+      noValidate
+      action={action}
+      onSubmit={validateBeforeSubmit}
+      className="grid gap-4 rounded-2xl border border-[var(--edge)] bg-[var(--surface)] p-5"
+    >
+      <input type="hidden" name="operation" value="document_terms" />
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold">{tSettings("documentTermsTitle")}</h2>
+          <p className="mt-1 text-xs text-[var(--muted)]">{tSettings("documentTermsSubtitle")}</p>
+        </div>
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() => {
+            setTermsText(DEFAULT_DOCUMENT_TERMS);
+            clearField("termsText");
+          }}
+          className="min-h-9 rounded-lg border border-[var(--edge)] px-3 text-xs font-medium text-[var(--muted)] transition hover:border-[var(--accent)]/60 hover:text-white disabled:opacity-50"
+        >
+          {tSettings("resetDefaultTerms")}
+        </button>
+      </div>
+      <label className="block text-sm">
+        {tSettings("documentTermsLabel")}
+        <textarea
+          name="termsText"
+          rows={6}
+          maxLength={2500}
+          value={termsText}
+          onChange={(e) => {
+            setTermsText(e.target.value);
+            clearField("termsText");
+          }}
+          aria-invalid={Boolean(fieldErrors.termsText)}
+          aria-describedby={fieldErrors.termsText ? fieldErrorId("terms", "termsText") : undefined}
+          required
+          className="mt-2 w-full rounded-lg border border-[var(--edge)] bg-black/20 p-3 text-sm leading-relaxed"
+        />
+        <span className="mt-1 flex items-center justify-between text-xs text-[var(--muted)]">
+          <span>{tSettings("documentTermsHint")}</span>
+          <span className="tabular-nums">{termsText.length} / 2500</span>
+        </span>
+        <FieldError
+          id={fieldErrorId("terms", "termsText")}
+          message={fieldErrors.termsText}
+          className="mt-1 text-xs text-red-300"
+        />
+      </label>
+      {showSummaryError && (
+        <p role="alert" className="text-sm text-red-300">
+          {translateValidation(t, formError)}
+        </p>
+      )}
+      {!formError && state.message && (
+        <p role="status" className="text-sm text-[var(--accent)]">
+          {translateValidation(t, state.message)}
+        </p>
+      )}
+      <button
+        type="submit"
+        aria-busy={pending || undefined}
+        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[var(--accent)] px-4 text-sm font-semibold text-black disabled:cursor-not-allowed disabled:opacity-60 sm:w-fit"
+        disabled={pending}
+      >
+        {pending && <ButtonSpinner />}
+        <span>{pending ? tCommon("saving") : tSettings("saveDocumentTerms")}</span>
       </button>
     </form>
   );
@@ -143,6 +253,7 @@ export function SignatureForm({
   const tSettings = useTranslations("settings");
   const tCommon = useTranslations("common");
   const [state, action, pending] = useActionState(settingsAction, INITIAL_ACTION_STATE);
+  useActionToast(state);
   const [userId, setUserId] = useState(initialUser);
   const [file, setFile] = useState<File | null>(null);
   const [dimensions, setDimensions] = useState<{ width: number; height: number } | null>(null);
@@ -570,10 +681,12 @@ export function SignatureForm({
       )}
       <button
         type="submit"
-        className="min-h-11 rounded-lg bg-[var(--accent)] px-4 text-sm font-semibold text-black disabled:opacity-50"
+        aria-busy={pending || undefined}
+        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[var(--accent)] px-4 text-sm font-semibold text-black disabled:cursor-not-allowed disabled:opacity-60"
         disabled={pending || compressing || !file || Boolean(fieldErrors.signature)}
       >
-        {pending ? tCommon("saving") : tSettings("saveSignature")}
+        {pending && <ButtonSpinner />}
+        <span>{pending ? tCommon("saving") : tSettings("saveSignature")}</span>
       </button>
     </form>
   );

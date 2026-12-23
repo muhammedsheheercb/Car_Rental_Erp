@@ -811,7 +811,7 @@ export default async function Dashboard({
 
       {/* Signature Lower Split: Branch Operations + 6-Month Revenue Pace */}
       <div className={`grid gap-5 ${canViewFinance ? "xl:grid-cols-[1.55fr_1fr]" : ""}`}>
-        <section className="flex flex-col overflow-hidden rounded-[22px] border border-[var(--edge)] bg-[var(--surface)] shadow-[0_8px_28px_rgba(22,21,19,0.04)]">
+        <section className="flex min-w-0 flex-col overflow-hidden rounded-[22px] border border-[var(--edge)] bg-[var(--surface)] shadow-[0_8px_28px_rgba(22,21,19,0.04)]">
           <div className="flex items-center justify-between gap-2 border-b border-[var(--edge)] px-5 py-4">
             <h2 className="text-base font-semibold text-[#161513]">{t("branchOperations")}</h2>
             <span className="text-xs font-semibold text-[#9A7B4F]">
@@ -876,7 +876,7 @@ export default async function Dashboard({
 
         {/* 6-Month Live Revenue Pace SVG Card */}
         {canViewFinance && (
-          <section className="flex flex-col justify-between rounded-[22px] border border-[var(--edge)] bg-[var(--surface)] p-5 shadow-[0_8px_28px_rgba(22,21,19,0.04)] sm:p-6">
+          <section className="flex min-w-0 flex-col justify-between rounded-[22px] border border-[var(--edge)] bg-[var(--surface)] p-5 shadow-[0_8px_28px_rgba(22,21,19,0.04)] sm:p-6">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-base font-semibold text-[#161513]">{t("revenuePace")}</h2>
               <span

@@ -3,6 +3,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { translateValidation } from "@/lib/i18n-helpers";
 import { compressImageFile } from "@/lib/image-compress";
+import { SignaturePadModal } from "./signature-pad";
 
 type Selected = { file: File; url: string; width: number; height: number };
 
@@ -12,6 +13,7 @@ export function DocumentPicker({
   existing,
   existingUrl: customExistingUrl,
   hint,
+  allowDrawSignature = false,
   onChange,
   onStatusChange,
 }: {
@@ -20,6 +22,7 @@ export function DocumentPicker({
   existing?: { id: string; objectKey?: string; contentType: string; sizeBytes: number };
   existingUrl?: string;
   hint?: string;
+  allowDrawSignature?: boolean;
   onChange?: (file: File | null, width: number, height: number) => void;
   onStatusChange?: (status: { compressing: boolean; error: string }) => void;
 }) {
@@ -30,6 +33,7 @@ export function DocumentPicker({
   const [error, setError] = useState("");
   const [compressing, setCompressing] = useState(false);
   const [open, setOpen] = useState(false);
+  const [padOpen, setPadOpen] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const [previewFailed, setPreviewFailed] = useState(false);
   const existingUrl =
@@ -115,6 +119,15 @@ export function DocumentPicker({
               >
                 {tCommon("replace")}
               </button>
+              {allowDrawSignature && (
+                <button
+                  type="button"
+                  onClick={() => setPadOpen(true)}
+                  className="min-h-9 rounded border border-[var(--edge)] px-2"
+                >
+                  {tCommon("drawSignature")}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -164,6 +177,15 @@ export function DocumentPicker({
               >
                 {tCommon("replace")}
               </button>
+              {allowDrawSignature && (
+                <button
+                  type="button"
+                  onClick={() => setPadOpen(true)}
+                  className="min-h-9 rounded border border-[var(--edge)] px-2"
+                >
+                  {tCommon("drawSignature")}
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -189,6 +211,15 @@ export function DocumentPicker({
           >
             {tCommon("uploadFile")}
           </button>
+          {allowDrawSignature && (
+            <button
+              type="button"
+              onClick={() => setPadOpen(true)}
+              className="min-h-10 rounded-lg border border-[var(--accent)]/60 bg-[var(--accent)]/10 px-3 text-sm font-medium"
+            >
+              {tCommon("drawSignature")}
+            </button>
+          )}
         </div>
       )}
       <input
@@ -236,6 +267,17 @@ export function DocumentPicker({
             </button>
           </div>
         </div>
+      )}
+      {allowDrawSignature && (
+        <SignaturePadModal
+          open={padOpen}
+          label={label}
+          onClose={() => setPadOpen(false)}
+          onSave={(file) => {
+            setPadOpen(false);
+            void select(file);
+          }}
+        />
       )}
     </div>
   );

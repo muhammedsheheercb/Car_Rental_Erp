@@ -7,6 +7,7 @@ import {
   deleteBranchAction,
   updateBranchAction,
 } from "@/app/[locale]/(protected)/admin/actions";
+import { ButtonSpinner } from "@/components/button-spinner";
 import { FieldError, fieldErrorId } from "@/components/field-error";
 import { branchCreateSchema } from "@/features/admin/schemas";
 import type { MutationResult } from "@/lib/action-state";
@@ -184,9 +185,11 @@ export function BranchActions({ branch }: { branch: Branch }) {
               <button
                 type="submit"
                 disabled={pending}
-                className="min-h-11 rounded-lg bg-[var(--accent)] px-4 font-semibold text-black"
+                aria-busy={pending || undefined}
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[var(--accent)] px-4 font-semibold text-black disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {pending ? tCommon("updating") : tCommon("update")}
+                {pending && <ButtonSpinner />}
+                <span>{pending ? tCommon("updating") : tCommon("update")}</span>
               </button>
             </div>
           </form>

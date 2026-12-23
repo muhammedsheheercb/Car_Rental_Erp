@@ -7,6 +7,11 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "cf:build": "opennextjs-cloudflare build",
+    "cf:preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
+    "cf:deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
+    "cf:upload": "opennextjs-cloudflare build && opennextjs-cloudflare upload",
+    "cf:typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts",
     "lint": "biome check .",
     "format": "biome format --write .",
     "typecheck": "tsc --noEmit",
@@ -22,6 +27,7 @@
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1144.0",
     "@node-rs/argon2": "^2.0.2",
+    "@opennextjs/cloudflare": "^1.21.2",
     "@radix-ui/react-alert-dialog": "^1.1.14",
     "@radix-ui/react-toast": "^1.2.14",
     "@t3-oss/env-nextjs": "^0.13.8",
@@ -46,6 +52,7 @@
     "knip": "^5.63.0",
     "tsx": "^4.20.6",
     "typescript": "^5.9.3",
-    "vitest": "^3.2.4"
+    "vitest": "^3.2.4",
+    "wrangler": "^4.177.0"
   }
 }

@@ -2,8 +2,10 @@
 import { useTranslations } from "next-intl";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { invoiceAction } from "@/app/[locale]/(protected)/invoices/actions";
+import { ButtonSpinner } from "@/components/button-spinner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { FieldError, fieldErrorId } from "@/components/field-error";
+import { useActionToast } from "@/components/toast";
 import { parseOMR } from "@/features/finance/calculations";
 import { invoiceCalculation, omrInput } from "@/features/invoices/calculations";
 import { invoiceSaveSchema, invoiceVoidSchema } from "@/features/invoices/schemas";
@@ -42,6 +44,7 @@ export function InvoiceForm({
   const tStatus = useTranslations("status");
   const tFields = useTranslations("fieldLabels");
   const [state, action, pending] = useActionState(invoiceAction, INITIAL_ACTION_STATE);
+  useActionToast(state);
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   const [bookingId, setBookingId] = useState(initialBooking ?? "");
   const [invoiceStatus, setInvoiceStatus] = useState<"DRAFT" | "FINALIZED">("DRAFT");
@@ -363,8 +366,9 @@ export function InvoiceForm({
               parseOMR(effectiveDiscountStr) -
               parseOMR(effectiveReceivedStr),
           }).map(([k, v]) => (
-            <div key={k}>
-              {translateFieldLabel(tFields, k)}: <strong>{omrInput(v)}</strong>
+            <div key={k} className="flex items-baseline gap-1.5">
+              <dt className="text-[var(--muted)]">{translateFieldLabel(tFields, k)}:</dt>
+              <dd className="font-semibold">{omrInput(v)}</dd>
             </div>
           ))}
         </dl>
@@ -396,7 +400,8 @@ export function InvoiceForm({
       )}
       <button
         type="submit"
-        className="btn"
+        className="btn inline-flex items-center justify-center gap-2 disabled:cursor-not-allowed disabled:opacity-60"
+        aria-busy={pending || undefined}
         disabled={
           pending ||
           !booking ||
@@ -404,7 +409,8 @@ export function InvoiceForm({
           (!!state.message && (!record || invoiceStatus === "FINALIZED"))
         }
       >
-        {pending ? tCommon("saving") : tInvoices("saveInvoice")}
+        {pending && <ButtonSpinner />}
+        <span>{pending ? tCommon("saving") : tInvoices("saveInvoice")}</span>
       </button>
     </form>
   );
@@ -418,6 +424,7 @@ export function VoidInvoiceForm({ invoiceId }: { invoiceId: string }) {
   const confirmedRef = useRef(false);
   const [reason, setReason] = useState("");
   const [state, action, pending] = useActionState(invoiceAction, INITIAL_ACTION_STATE);
+  useActionToast(state);
   const { fieldErrors, formError, clearField, validate } = useFormValidation(
     state.fieldErrors,
     state.error,

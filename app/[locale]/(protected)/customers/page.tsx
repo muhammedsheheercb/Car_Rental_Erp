@@ -162,13 +162,13 @@ export default async function CustomersPage({
       </p>
 
       <div className="mt-4 overflow-x-auto rounded-2xl border border-[var(--edge)]">
-        <table className="min-w-[68rem] w-full table-fixed text-sm">
+        <table className="min-w-[44rem] w-full text-start text-sm">
           <thead className="bg-[var(--raised)] text-[var(--muted)]">
             <tr>
-              <th className="w-[35%] px-4 py-3 text-start">{tCommon("customer")}</th>
+              <th className="px-4 py-3 text-start">{tCommon("customer")}</th>
               <th className="px-4 py-3 text-start">{tCust("mobileCol")}</th>
               <th className="px-4 py-3 text-center">{tCommon("status")}</th>
-              <th className="w-[33rem] px-4 py-3 text-center">{tCommon("actions")}</th>
+              <th className="px-4 py-3 text-start">{tCommon("actions")}</th>
             </tr>
           </thead>
           <tbody>
@@ -178,8 +178,8 @@ export default async function CustomersPage({
                   <p className="font-medium">{customer.name}</p>
                   <p className="font-mono text-xs text-[var(--muted)]">{customer.customerNumber}</p>
                 </td>
-                <td className="px-4 py-3">{customer.mobile}</td>
-                <td className="overflow-x-auto px-4 py-3 text-center [overscroll-behavior-inline:contain]">
+                <td className="whitespace-nowrap px-4 py-3">{customer.mobile}</td>
+                <td className="whitespace-nowrap px-4 py-3 text-center">
                   <span
                     className={`inline-flex rounded-full px-2.5 py-1 text-xs ${customer.blacklistId ? "bg-red-400/15 text-red-200" : "bg-[var(--surface)]"}`}
                   >
@@ -190,7 +190,7 @@ export default async function CustomersPage({
                         : tStatus("INACTIVE")}
                   </span>
                 </td>
-                <td className="px-4 py-3 text-center">
+                <td className="whitespace-nowrap px-4 py-3 text-start">
                   <CustomerActions
                     id={customer.id}
                     locale={locale}

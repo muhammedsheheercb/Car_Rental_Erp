@@ -139,27 +139,41 @@ export default async function ReportsPrintPage({
       </div>
 
       <article className="print-document" aria-label={reportTitle}>
-        <div className="document-heading">
-          <div>
-            <div className="document-brand">
-              MUSCAT <span>CARS</span>
+        <div className="document-top-ribbon" aria-hidden="true">
+          <span className="document-top-ribbon-navy" />
+          <span className="document-top-ribbon-gold" />
+        </div>
+        <header className="document-heading">
+          <div className="document-brand-block">
+            <div className="document-crest" aria-hidden="true">
+              MC
             </div>
-            <p>{tReports("officialReportSubtitle")}</p>
-            <p>{tReports("omanCurrency")}</p>
+            <div>
+              <div className="document-brand">
+                MUSCAT <span>CARS</span>
+              </div>
+              <p className="document-brand-ar" dir="rtl">
+                مسقط لتأجير السيارات · سلطنة عُمان
+              </p>
+              <p className="document-branch-meta">
+                {tReports("officialReportSubtitle")} · {tReports("omanCurrency")}
+              </p>
+            </div>
           </div>
           <div className="document-heading-right">
+            <span className="document-type-tag">تقرير رسمي</span>
             <h1>{reportTitle}</h1>
             <p className="document-number">
               {tReports("reportNumber", { number: data.definition.number })}
             </p>
-            <p>
+            <p className="document-meta-line">
               {tReports("period")}: {periodLabel} ({tCommon("omanTime")})
             </p>
-            <p>
+            <p className="document-meta-line">
               {tReports("generated")}: {printedAt} {tCommon("omanTime")}
             </p>
           </div>
-        </div>
+        </header>
 
         <div className="document-body">
           <section>
@@ -224,51 +238,53 @@ export default async function ReportsPrintPage({
                 })}
               </p>
             )}
-            <table className="document-table" style={{ fontSize: "7.5pt" }}>
-              <thead>
-                <tr>
-                  {data.columns.map((col) => (
-                    <th
-                      key={col.key}
-                      className={col.align === "end" ? "document-money" : undefined}
-                    >
-                      {translateReportColumn(tReports, col.label)}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {data.rows.map((row) => (
-                  <tr key={row.id}>
-                    {data.columns.map((col) => {
-                      const cell = row.cells[col.key] ?? { text: "—" };
-                      return (
-                        <td
-                          key={col.key}
-                          className={col.align === "end" ? "document-money" : undefined}
-                        >
-                          <div>
-                            {translateCellValue(col.key, cell.text, Boolean(cell.badgeTone))}
-                          </div>
-                          {cell.subtext && (
-                            <div style={{ fontSize: "6.5pt", color: "#506176" }}>
-                              {cell.subtext}
-                            </div>
-                          )}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))}
-                {!data.rows.length && (
+            <div className="overflow-x-auto print:overflow-visible">
+              <table className="document-table" style={{ fontSize: "7.5pt" }}>
+                <thead>
                   <tr>
-                    <td colSpan={Math.max(1, data.columns.length)}>
-                      {tReports("noMatchingGeneric")}
-                    </td>
+                    {data.columns.map((col) => (
+                      <th
+                        key={col.key}
+                        className={col.align === "end" ? "document-money" : undefined}
+                      >
+                        {translateReportColumn(tReports, col.label)}
+                      </th>
+                    ))}
                   </tr>
-                )}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {data.rows.map((row) => (
+                    <tr key={row.id}>
+                      {data.columns.map((col) => {
+                        const cell = row.cells[col.key] ?? { text: "—" };
+                        return (
+                          <td
+                            key={col.key}
+                            className={col.align === "end" ? "document-money" : undefined}
+                          >
+                            <div>
+                              {translateCellValue(col.key, cell.text, Boolean(cell.badgeTone))}
+                            </div>
+                            {cell.subtext && (
+                              <div style={{ fontSize: "6.5pt", color: "#506176" }}>
+                                {cell.subtext}
+                              </div>
+                            )}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                  {!data.rows.length && (
+                    <tr>
+                      <td colSpan={Math.max(1, data.columns.length)}>
+                        {tReports("noMatchingGeneric")}
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
           </section>
         </div>
 

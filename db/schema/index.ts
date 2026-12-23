@@ -426,7 +426,7 @@ export const vehiclePricing = pgTable(
     ),
     check(
       "vehicle_pricing_amounts_check",
-      sql`${table.listRentBaisa} >= 0 AND ${table.minimumRentBaisa} >= 0 AND ${table.minimumRentBaisa} <= ${table.listRentBaisa} AND ${table.includedKm} >= 0 AND ${table.excessKmChargeBaisa} >= 0 AND ${table.lateFeeBaisa} >= 0`,
+      sql`${table.listRentBaisa} >= 0 AND ${table.minimumRentBaisa} >= 0 AND ${table.includedKm} >= 0 AND ${table.excessKmChargeBaisa} >= 0 AND ${table.lateFeeBaisa} >= 0`,
     ),
   ],
 );
@@ -1121,6 +1121,12 @@ export const operationalSettings = pgTable("operational_settings", {
   key: text("key").primaryKey(),
   nearServiceKm: integer("near_service_km").notNull(),
   expirySoonDays: integer("expiry_soon_days").notNull(),
+  updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "restrict" }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+export const documentSettings = pgTable("document_settings", {
+  key: text("key").primaryKey(),
+  termsText: text("terms_text").notNull(),
   updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "restrict" }),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });

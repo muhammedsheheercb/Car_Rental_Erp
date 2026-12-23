@@ -7,6 +7,7 @@ import {
   settingsPasswordSchema,
   userPreferencesSchema,
 } from "@/features/auth/schemas";
+import { saveDocumentTerms } from "@/features/documents/settings";
 import { saveFleetAlerts } from "@/features/maintenance/settings";
 import { saveSignature } from "@/features/signatures/service";
 import {
@@ -44,6 +45,9 @@ export async function settingsAction(_state: ActionState, form: FormData): Promi
     } else if (operation === "alerts") {
       await saveFleetAlerts(raw, actor);
       successMessage = "Fleet alert thresholds saved.";
+    } else if (operation === "document_terms") {
+      await saveDocumentTerms(raw, actor);
+      successMessage = "Receipt & document terms saved.";
     } else if (operation === "password") {
       const parsed = settingsPasswordSchema.safeParse(raw);
       if (!parsed.success) {
@@ -107,7 +111,21 @@ export async function settingsAction(_state: ActionState, form: FormData): Promi
       ) {
         return actionError(msg, { signature: msg }, preserved);
       }
-      return actionError(msg, {}, preserved);
+      if (
+        msg === "FORBIDDEN" ||
+        msg === "User not found." ||
+        msg === "Select a valid signature image." ||
+        msg === "You do not have permission to manage this signature." ||
+        msg === "You do not have permission to update alert thresholds." ||
+        msg === "You do not have permission to update document terms."
+      ) {
+        return actionError(
+          msg === "FORBIDDEN" ? "You do not have permission to update these settings." : msg,
+          {},
+          preserved,
+        );
+      }
+      return actionError("Could not save settings. Please try again.", {}, preserved);
     }
     return actionError("Check the settings fields and try again.", {}, preserved);
   }

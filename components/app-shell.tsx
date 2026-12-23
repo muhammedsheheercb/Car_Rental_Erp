@@ -148,31 +148,31 @@ export async function AppShell({
     <>
       {/* Live Executive Summary Card (only metrics the signed-in user is permitted to view) */}
       {summary && (summary.canViewFinance || summary.canViewFleet) && (
-        <div className="rounded-2xl border border-[#CFA968]/30 bg-gradient-to-br from-[#CFA968]/15 via-[#CFA968]/8 to-transparent p-4">
+        <div className="rounded-2xl border border-[#D8B467]/30 bg-gradient-to-br from-[#1C385A]/80 via-[#162C47]/70 to-[#112238]/80 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]">
           {summary.canViewFinance && (
             <>
-              <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#CFA968]">
+              <p className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-[#E6C67C]">
                 {tDash("monthlyRevenue")}
               </p>
-              <p className="mt-1.5 text-2xl font-bold tracking-tight tabular-nums text-[#FAF8F5]">
+              <p className="mt-1.5 text-2xl font-bold tracking-tight tabular-nums text-[#FFFFFF]">
                 {formatOMR(summary.monthlyRevenueBaisa)}
               </p>
             </>
           )}
           <div
-            className={`${summary.canViewFinance ? "mt-3.5 border-t border-white/10 pt-3" : ""} space-y-1.5 text-xs`}
+            className={`${summary.canViewFinance ? "mt-3.5 border-t border-white/12 pt-3" : ""} space-y-1.5 text-xs`}
           >
             {summary.canViewFinance && (
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[#A8A196]">{tDash("outstandingShort")}</span>
-                <span className="font-semibold tabular-nums text-[#F6F3EC]">
+                <span className="text-[#B8C7DC]">{tDash("outstandingShort")}</span>
+                <span className="font-semibold tabular-nums text-[#F8FAFC]">
                   {formatOMR(summary.outstandingBaisa)}
                 </span>
               </div>
             )}
             {summary.canViewFleet && (
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[#A8A196]">{tDash("fleetAvailable")}</span>
+                <span className="text-[#B8C7DC]">{tDash("fleetAvailable")}</span>
                 <span className="font-semibold tabular-nums text-[#6EE7B7]">
                   {tDash("readyCount", {
                     available: summary.availableVehicles,
@@ -213,14 +213,29 @@ export async function AppShell({
     </>
   );
 
+  const initials = (identity?.displayName ?? "MC")
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("");
+
   const sidebarIdentity = (
-    <div className="min-w-0">
-      <p className="truncate text-xs font-semibold text-[#F6F3EC]">{identity?.displayName}</p>
-      {identity?.role && (
-        <p className="truncate text-[11px] text-[#AEA79C]">
-          {translateStatus(tStatus, identity.role)}
-        </p>
-      )}
+    <div className="flex min-w-0 items-center gap-2.5">
+      <span
+        aria-hidden="true"
+        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#D8B467]/45 bg-[#183953] text-xs font-bold text-[#F0D394]"
+      >
+        {initials || "MC"}
+      </span>
+      <div className="min-w-0">
+        <p className="truncate text-[13px] font-semibold text-[#FFFFFF]">{identity?.displayName}</p>
+        {identity?.role && (
+          <p className="truncate text-[11px] font-medium text-[#B8C7DC]">
+            {translateStatus(tStatus, identity.role)}
+          </p>
+        )}
+      </div>
     </div>
   );
 

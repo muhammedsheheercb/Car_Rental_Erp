@@ -115,18 +115,18 @@ export function CustomerActions({
   };
   return (
     <>
-      <div className="flex min-w-max flex-nowrap items-center justify-center gap-1 whitespace-nowrap">
+      <div className="flex min-w-max flex-nowrap items-center justify-start gap-2 whitespace-nowrap lg:gap-2.5">
         <button
           type="button"
           aria-label={`${tCommon("view")} ${name}`}
           title={tCommon("view")}
           onClick={view}
-          className="min-h-10 min-w-10 rounded-lg text-white"
+          className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#D8DEE8] bg-white text-[#334155] transition hover:border-[#94A3B8] hover:bg-[#F8FAFC] hover:text-[#0F172A]"
         >
           <svg
             aria-hidden="true"
             viewBox="0 0 24 24"
-            className="mx-auto h-5 w-5 fill-none stroke-current"
+            className="mx-auto h-4 w-4 fill-none stroke-current"
           >
             <path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z" strokeWidth="1.8" />
             <circle cx="12" cy="12" r="2.5" strokeWidth="1.8" />
@@ -135,7 +135,7 @@ export function CustomerActions({
         {canViewLedger && (
           <Link
             href={`/${locale}/ledger?customerId=${id}` as never}
-            className="min-h-10 content-center rounded-lg border border-[var(--edge)] px-2 text-sm text-[var(--accent)] hover:bg-white/5"
+            className="inline-flex h-9 items-center rounded-lg border border-[#D8DEE8] bg-white px-3 text-xs font-semibold text-[#183953] transition hover:border-[#183953]/40 hover:bg-[#F1F5F9]"
           >
             {tNav("ledger")}
           </Link>
@@ -144,7 +144,7 @@ export function CustomerActions({
           <button
             type="button"
             onClick={edit}
-            className="min-h-10 px-2 text-sm text-[var(--accent)]"
+            className="inline-flex h-9 items-center rounded-lg border border-[#D8B467]/55 bg-[#FDF9F0] px-3 text-xs font-semibold text-[#7A5922] transition hover:border-[#B88A3B] hover:bg-[#F7EEDB]"
           >
             {tCommon("edit")}
           </button>
@@ -155,7 +155,7 @@ export function CustomerActions({
               <button
                 type="button"
                 disabled={loading}
-                className="min-h-10 rounded-lg border border-[var(--edge)] px-2 text-sm"
+                className="inline-flex h-9 items-center rounded-lg border border-[#D8DEE8] bg-white px-3 text-xs font-semibold text-[#334155] transition hover:border-[#94A3B8] hover:bg-[#F1F5F9] disabled:opacity-50"
               >
                 {loading
                   ? isActive
@@ -179,7 +179,7 @@ export function CustomerActions({
               <button
                 type="button"
                 disabled={loading}
-                className="min-h-10 px-2 text-sm text-red-300"
+                className="inline-flex h-9 items-center rounded-lg border border-red-200 bg-red-50 px-3 text-xs font-semibold text-red-700 transition hover:border-red-300 hover:bg-red-100 disabled:opacity-50"
               >
                 {tCommon("delete")}
               </button>
@@ -215,6 +215,7 @@ export function CustomerActions({
         <div
           role="dialog"
           aria-modal="true"
+          aria-label={name}
           onMouseDown={() => setOpen(false)}
           className="fixed inset-0 z-50 grid place-items-end bg-black/70 sm:place-items-center sm:p-4"
         >
@@ -237,7 +238,9 @@ export function CustomerActions({
             {loading && <p className="mt-6 text-[var(--muted)]">{tCust("loadingDetails")}</p>}
             {error && (
               <div className="mt-6">
-                <p className="text-red-300">{error}</p>
+                <p role="alert" className="text-red-300">
+                  {error}
+                </p>
                 <button
                   type="button"
                   onClick={view}
@@ -292,6 +295,7 @@ export function CustomerActions({
         <div
           role="dialog"
           aria-modal="true"
+          aria-label={name}
           onMouseDown={() => !loading && setEditing(false)}
           className="fixed inset-0 z-50 grid place-items-end bg-black/70 sm:place-items-center sm:p-4"
         >
@@ -311,7 +315,9 @@ export function CustomerActions({
             {loading && <p className="mt-6 text-[var(--muted)]">{tCust("loadingCustomer")}</p>}
             {error && (
               <div className="mt-6">
-                <p className="text-red-300">{error}</p>
+                <p role="alert" className="text-red-300">
+                  {error}
+                </p>
                 <button
                   type="button"
                   onClick={edit}

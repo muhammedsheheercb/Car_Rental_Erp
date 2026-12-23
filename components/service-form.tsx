@@ -2,7 +2,9 @@
 import { useTranslations } from "next-intl";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { serviceAction } from "@/app/[locale]/(protected)/service/actions";
+import { ButtonSpinner } from "@/components/button-spinner";
 import { FieldError, fieldErrorId } from "@/components/field-error";
+import { useActionToast } from "@/components/toast";
 import { serviceCreateSchema, serviceUpdateSchema } from "@/features/maintenance/schemas";
 import { formDataToObject, INITIAL_ACTION_STATE } from "@/lib/action-state";
 import { translateFieldLabel, translateValidation } from "@/lib/i18n-helpers";
@@ -40,6 +42,7 @@ export function ServiceForm({
   const tStatus = useTranslations("status");
   const tFields = useTranslations("fieldLabels");
   const [state, action, pending] = useActionState(serviceAction, INITIAL_ACTION_STATE);
+  useActionToast(state);
   const initialVehicle = vehicles.find((item) => item.id === initialVehicleId);
   const [vehicleId, setVehicleId] = useState(initialVehicle?.id ?? "");
   const [rentalId, setRentalId] = useState(
@@ -564,8 +567,14 @@ export function ServiceForm({
       {!formError && state.message && (
         <p role="status">{translateValidation(tRoot, state.message)}</p>
       )}
-      <button type="submit" className="btn" disabled={pending || !v}>
-        {pending ? tCommon("saving") : tService("saveService")}
+      <button
+        type="submit"
+        className="btn inline-flex items-center justify-center gap-2 disabled:cursor-not-allowed disabled:opacity-60"
+        aria-busy={pending || undefined}
+        disabled={pending || !v}
+      >
+        {pending && <ButtonSpinner />}
+        <span>{pending ? tCommon("saving") : tService("saveService")}</span>
       </button>
     </form>
   );
@@ -589,6 +598,7 @@ export function ServiceStatusForm({
   const tCommon = useTranslations("common");
   const tStatus = useTranslations("status");
   const [state, action, pending] = useActionState(serviceAction, INITIAL_ACTION_STATE);
+  useActionToast(state);
   const [nextStatus, setNextStatus] = useState("COMPLETED");
   const [serviceOdometerKm, setServiceOdometerKm] = useState(String(currentKm));
   const [completedAt, setCompletedAt] = useState(now);
@@ -799,8 +809,14 @@ export function ServiceStatusForm({
       {!formError && state.message && (
         <p role="status">{translateValidation(tRoot, state.message)}</p>
       )}
-      <button type="submit" className="btn" disabled={pending || !!state.message}>
-        {pending ? tCommon("saving") : tService("updateService")}
+      <button
+        type="submit"
+        className="btn inline-flex items-center justify-center gap-2 disabled:cursor-not-allowed disabled:opacity-60"
+        aria-busy={pending || undefined}
+        disabled={pending || !!state.message}
+      >
+        {pending && <ButtonSpinner />}
+        <span>{pending ? tCommon("saving") : tService("updateService")}</span>
       </button>
     </form>
   );

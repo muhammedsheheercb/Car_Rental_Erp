@@ -112,7 +112,7 @@ export async function createBrandAction(formData: FormData): Promise<MutationRes
   }
   try {
     await createBrand(parsed.data, actor);
-    for (const locale of ["en", "ar"]) revalidatePath(`/${locale}/fleet/master`);
+    revalidateFleetPaths();
     return { ok: true, message: "Vehicle brand created successfully." };
   } catch (error) {
     const cause =
@@ -175,12 +175,17 @@ export async function uploadVehicleImageAction(vehicleId: string, formData: Form
     revalidateFleetPaths();
     return { ok: true, id: saved.id, message: "Vehicle image uploaded successfully." };
   } catch (error) {
+    const allowedUploadErrors = new Set([
+      "Vehicle not found.",
+      "Use a PNG, JPEG or WebP image up to 5 MB.",
+      "The photo content does not match its image format.",
+    ]);
     return {
       ok: false,
       message:
         error instanceof Error && error.message === "FORBIDDEN"
           ? "You do not have permission to upload images for this vehicle."
-          : error instanceof Error && error.name !== "DrizzleQueryError"
+          : error instanceof Error && allowedUploadErrors.has(error.message)
             ? error.message
             : "Could not upload vehicle image.",
     };
@@ -246,11 +251,11 @@ export async function setVehicleActiveAction(id: string, active: boolean) {
   }
 }
 export async function deleteBrandAction(id: string, deactivate = false) {
-  const actor = await requirePermission("fleet", "delete");
+  const actor = await requirePermission("fleet", deactivate ? "update" : "delete");
   if (!uuidSchema.safeParse(id).success) return { ok: false, message: "Invalid brand." };
   try {
     await deleteBrand(id, actor, deactivate);
-    for (const locale of ["en", "ar"]) revalidatePath(`/${locale}/fleet/master`);
+    revalidateFleetPaths();
     return {
       ok: true,
       message: deactivate
@@ -274,7 +279,7 @@ export async function updateBrandAction(id: string, input: unknown): Promise<Mut
   }
   try {
     await updateBrand(id, parsed.data, actor);
-    for (const locale of ["en", "ar"]) revalidatePath(`/${locale}/fleet/master`);
+    revalidateFleetPaths();
     return { ok: true, message: "Vehicle brand updated successfully." };
   } catch (error) {
     const cause =

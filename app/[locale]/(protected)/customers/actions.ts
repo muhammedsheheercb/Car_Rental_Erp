@@ -209,13 +209,10 @@ export async function uploadCustomerDocumentAction(
       });
     revalidateCustomerPaths();
     return { ok: true, message: "Document uploaded." };
-  } catch (error) {
+  } catch {
     return {
       ok: false,
-      message:
-        error instanceof Error && error.name !== "DrizzleQueryError"
-          ? error.message
-          : "Could not upload document.",
+      message: "Could not upload document.",
     };
   }
 }
@@ -519,38 +516,49 @@ export async function setCustomerActiveAction(id: string, active: boolean) {
   const actor = await requirePermission("customers", "update");
   if (!uuidSchema.safeParse(id).success)
     return { ok: false, message: "Invalid customer identifier." };
-  const [customer] = await db.select().from(customers).where(eq(customers.id, id)).limit(1);
-  if (!customer) return { ok: false, message: "Customer not found." };
-  if (!active) {
-    const [commitment] = await db
-      .select({ id: rentals.id })
-      .from(rentals)
-      .where(and(eq(rentals.customerId, id), inArray(rentals.status, ["ACTIVE", "RESERVED"])))
-      .limit(1);
-    if (commitment)
-      return {
-        ok: false,
-        message: "Customer has an active rental or pending reservation and cannot be deactivated.",
-      };
-  }
-  await db.transaction(async (tx) => {
-    await tx
-      .update(customers)
-      .set({ isActive: active, deactivatedAt: active ? null : new Date(), updatedAt: new Date() })
-      .where(eq(customers.id, id));
-    await tx.insert(auditLogs).values({
-      actorId: actor.id,
-      event: active ? "CUSTOMER_UPDATED" : "CUSTOMER_DEACTIVATED",
-      entityType: "customer",
-      entityId: id,
-      metadata: { active, name: customer.name, customerNumber: customer.customerNumber },
+  try {
+    const outcome = await db.transaction(async (tx) => {
+      const [customer] = await tx
+        .select()
+        .from(customers)
+        .where(eq(customers.id, id))
+        .for("update");
+      if (!customer) return { ok: false as const, message: "Customer not found." };
+      if (!active) {
+        const [commitment] = await tx
+          .select({ id: rentals.id })
+          .from(rentals)
+          .where(and(eq(rentals.customerId, id), inArray(rentals.status, ["ACTIVE", "RESERVED"])))
+          .limit(1);
+        if (commitment)
+          return {
+            ok: false as const,
+            message:
+              "Customer has an active rental or pending reservation and cannot be deactivated.",
+          };
+      }
+      await tx
+        .update(customers)
+        .set({ isActive: active, deactivatedAt: active ? null : new Date(), updatedAt: new Date() })
+        .where(eq(customers.id, id));
+      await tx.insert(auditLogs).values({
+        actorId: actor.id,
+        event: active ? "CUSTOMER_UPDATED" : "CUSTOMER_DEACTIVATED",
+        entityType: "customer",
+        entityId: id,
+        metadata: { active, name: customer.name, customerNumber: customer.customerNumber },
+      });
+      return { ok: true as const };
     });
-  });
-  revalidateCustomerPaths();
-  return {
-    ok: true,
-    message: active ? "Customer activated successfully." : "Customer deactivated successfully.",
-  };
+    if (!outcome.ok) return outcome;
+    revalidateCustomerPaths();
+    return {
+      ok: true,
+      message: active ? "Customer activated successfully." : "Customer deactivated successfully.",
+    };
+  } catch {
+    return { ok: false, message: "We could not update the customer status." };
+  }
 }
 export async function deleteCustomerAction(id: string) {
   const actor = await requirePermission("customers", "delete");
@@ -622,7 +630,7 @@ export async function deleteCustomerAction(id: string) {
 }
 export async function searchCustomersAction(q: string) {
   await requirePermission("customers", "read");
-  const term = q.trim().slice(0, 120);
+  const term = typeof q === "string" ? q.trim().slice(0, 120) : "";
   if (!term) return [];
   const escaped = escapeLikePattern(term);
   return db

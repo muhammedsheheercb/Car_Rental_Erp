@@ -112,7 +112,7 @@ export function VehicleActionModalTrigger({
           setViewInfo(false);
           setOpen(true);
         }}
-        className="group flex w-full min-w-0 items-center gap-3 text-start focus-visible:outline-none"
+        className="group flex w-full min-w-0 items-center gap-3 rounded-lg text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
         title={tFleet("manage")}
       >
         <div className="h-11 w-14 shrink-0 overflow-hidden rounded-lg border border-[var(--edge)] bg-black/30">

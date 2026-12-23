@@ -54,10 +54,10 @@ export async function createBrand(input: unknown, actor: Identity) {
   });
 }
 export async function deleteBrand(id: string, actor: Identity, deactivate = false) {
-  if (!can(actor, "fleet", "delete")) throw new Error("FORBIDDEN");
+  if (!can(actor, "fleet", deactivate ? "update" : "delete")) throw new Error("FORBIDDEN");
   if (!z.uuid().safeParse(id).success) throw new Error("Invalid brand.");
   const [existingBrand] = await db
-    .select({ id: vehicleBrands.id })
+    .select({ id: vehicleBrands.id, name: vehicleBrands.name })
     .from(vehicleBrands)
     .where(eq(vehicleBrands.id, id))
     .limit(1);
@@ -80,7 +80,7 @@ export async function deleteBrand(id: string, actor: Identity, deactivate = fals
     : [];
   if (used && !deactivate)
     throw new Error("This brand is used by an existing vehicle. Deactivate it instead.");
-  if (used) {
+  if (deactivate) {
     await db.transaction(async (tx) => {
       await tx
         .update(vehicleBrands)
@@ -90,12 +90,26 @@ export async function deleteBrand(id: string, actor: Identity, deactivate = fals
         .update(vehicleModels)
         .set({ isActive: false, updatedAt: new Date() })
         .where(eq(vehicleModels.brandId, id));
+      await tx.insert(auditLogs).values({
+        actorId: actor.id,
+        event: "BRAND_DEACTIVATED",
+        entityType: "vehicle_brand",
+        entityId: id,
+        metadata: { name: existingBrand.name, mode: "deactivated" },
+      });
     });
     return;
   }
   await db.transaction(async (tx) => {
     await tx.delete(vehicleModels).where(eq(vehicleModels.brandId, id));
     await tx.delete(vehicleBrands).where(eq(vehicleBrands.id, id));
+    await tx.insert(auditLogs).values({
+      actorId: actor.id,
+      event: "BRAND_DEACTIVATED",
+      entityType: "vehicle_brand",
+      entityId: id,
+      metadata: { name: existingBrand.name, mode: "deleted" },
+    });
   });
 }
 export async function updateBrand(id: string, input: unknown, actor: Identity) {

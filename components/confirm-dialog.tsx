@@ -1,7 +1,8 @@
 "use client";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { ButtonSpinner } from "./button-spinner";
 export function ConfirmDialog({
   trigger,
   title,
@@ -26,11 +27,37 @@ export function ConfirmDialog({
   const t = useTranslations("common");
   const [open, setOpen] = useState(false);
   const [working, setWorking] = useState(false);
+  const awaitingPending = useRef(false);
+  const wasPending = useRef(false);
+
+  useEffect(() => {
+    if (pending) {
+      wasPending.current = true;
+    } else if (wasPending.current && awaitingPending.current) {
+      wasPending.current = false;
+      awaitingPending.current = false;
+      setOpen(false);
+    }
+  }, [pending]);
+
   const run = async (action: () => void | Promise<void>) => {
     setWorking(true);
     try {
-      await action();
-      setOpen(false);
+      const result = action();
+      if (result && typeof (result as Promise<void>).then === "function") {
+        await result;
+        if (!pending) setOpen(false);
+        else awaitingPending.current = true;
+      } else {
+        awaitingPending.current = true;
+        // If the caller does not flip `pending` to true synchronously/next tick, close gracefully
+        setTimeout(() => {
+          if (awaitingPending.current && !wasPending.current) {
+            awaitingPending.current = false;
+            setOpen(false);
+          }
+        }, 60);
+      }
     } finally {
       setWorking(false);
     }
@@ -65,9 +92,11 @@ export function ConfirmDialog({
                   void run(onAlternative);
                 }}
                 disabled={busy}
-                className="min-h-11 rounded-full border border-[var(--edge)] px-4 text-sm font-medium disabled:opacity-60"
+                aria-busy={busy || undefined}
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-[var(--edge)] px-4 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {busy ? (processingLabel ?? t("working")) : alternativeLabel}
+                {busy && <ButtonSpinner />}
+                <span>{busy ? (processingLabel ?? t("working")) : alternativeLabel}</span>
               </AlertDialog.Action>
             )}
             <AlertDialog.Action
@@ -76,10 +105,12 @@ export function ConfirmDialog({
                 void run(onConfirm);
               }}
               disabled={busy}
+              aria-busy={busy || undefined}
               data-keep-light-text
-              className="min-h-11 rounded-full bg-[#161513] px-5 text-sm font-semibold text-[#FAF8F5] hover:bg-[#292623]"
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-[#161513] px-5 text-sm font-semibold text-[#FAF8F5] hover:bg-[#292623] disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {busy ? (processingLabel ?? confirmLabel) : confirmLabel}
+              {busy && <ButtonSpinner />}
+              <span>{busy ? (processingLabel ?? confirmLabel) : confirmLabel}</span>
             </AlertDialog.Action>
           </div>
         </AlertDialog.Content>

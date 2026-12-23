@@ -1,7 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import {
   deleteVehicleAction,
   getVehicleDetailsAction,
@@ -10,6 +10,7 @@ import {
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { useToast } from "@/components/toast";
 import { VehicleWizard } from "@/components/vehicle-wizard";
+import { omrInput } from "@/features/invoices/calculations";
 import { translateStatus, translateValidation } from "@/lib/i18n-helpers";
 
 type Details = Awaited<ReturnType<typeof getVehicleDetailsAction>>;
@@ -18,7 +19,11 @@ function formValues(data: NonNullable<Details>) {
   const rate = (
     period: string,
     key: "listRentBaisa" | "minimumRentBaisa" | "includedKm" | "excessKmChargeBaisa",
-  ) => String(data.pricing.find((price) => price.period === period)?.[key] ?? "");
+  ) => {
+    const val = data.pricing.find((price) => price.period === period)?.[key];
+    if (val === undefined || val === null) return "";
+    return key === "includedKm" ? String(val) : omrInput(val);
+  };
   return {
     vehicleNumber: data.number,
     brandId: data.brandId,
@@ -45,10 +50,11 @@ function formValues(data: NonNullable<Details>) {
     gearOilIntervalKm: String(data.gearInterval ?? ""),
     mulkiyaExpiryDate: date(data.mulkiyaUntil),
     mulkiyaIssuingDetail: data.issuingDetail ?? "",
-    lateFeeBaisa: String(data.pricing[0]?.lateFeeBaisa ?? ""),
+    lateFeeBaisa:
+      data.pricing[0]?.lateFeeBaisa !== undefined ? omrInput(data.pricing[0].lateFeeBaisa) : "",
     lateGraceMinutes: String(data.pricing[0]?.lateGraceMinutes ?? 60),
     lateWindowHours: String(data.pricing[0]?.lateWindowHours ?? 4),
-    overdueFineBaisa: String(data.pricing[0]?.overdueFineBaisa ?? 5000),
+    overdueFineBaisa: omrInput(data.pricing[0]?.overdueFineBaisa ?? 5000),
     ...Object.fromEntries(
       ["DAILY", "WEEKLY", "MONTHLY"].flatMap((period) => [
         [`${period.toLowerCase()}_listRentBaisa`, rate(period, "listRentBaisa")],
@@ -85,6 +91,9 @@ export function VehicleActions({
   const [loading, startLoad] = useTransition();
   const [deleting, setDeleting] = useState(false);
   const [isActive, setIsActive] = useState(active);
+  useEffect(() => {
+    setIsActive(active);
+  }, [active]);
   const [changingStatus, setChangingStatus] = useState(false);
   const { show } = useToast();
   const router = useRouter();

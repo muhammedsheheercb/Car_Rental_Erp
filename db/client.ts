@@ -11,7 +11,8 @@ const sql =
     max: 10,
     idle_timeout: 20,
     max_lifetime: 300,
-    connect_timeout: 15,
+    connect_timeout: 30,
+    keep_alive: 30,
   });
 if (process.env.NODE_ENV !== "production") globalForDb.sql = sql;
 

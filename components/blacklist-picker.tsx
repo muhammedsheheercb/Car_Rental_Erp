@@ -6,6 +6,7 @@ import {
   blacklistCustomerAction,
   searchCustomersAction,
 } from "@/app/[locale]/(protected)/customers/actions";
+import { ButtonSpinner } from "@/components/button-spinner";
 import { FieldError, fieldErrorId } from "@/components/field-error";
 import { InlineLoadingBar } from "@/components/loading-ui";
 import { blacklistCreateSchema } from "@/features/customers/schemas";
@@ -151,7 +152,7 @@ export function BlacklistPicker() {
           aria-modal="true"
           aria-label={tBl("addBlacklistCustomer")}
           onMouseDown={closeDialog}
-          className="fixed inset-0 z-50 grid place-items-end bg-black/75 sm:place-items-center sm:p-4"
+          className="fixed inset-0 z-50 grid place-items-end bg-[#0B1523]/70 backdrop-blur-[2px] sm:place-items-center sm:p-4"
         >
           <form
             noValidate
@@ -160,176 +161,231 @@ export function BlacklistPicker() {
               save(event.currentTarget);
             }}
             onMouseDown={(event) => event.stopPropagation()}
-            className="max-h-[calc(100dvh-.5rem)] w-full overflow-y-auto rounded-t-2xl border border-[var(--edge)] bg-[var(--raised)] p-5 text-start sm:max-h-[90vh] sm:max-w-lg sm:rounded-2xl sm:p-6"
+            className="max-h-[calc(100dvh-.5rem)] w-full overflow-x-hidden overflow-y-auto rounded-t-2xl border border-[#DDE3EC] bg-white text-start shadow-2xl sm:max-h-[90vh] sm:max-w-xl sm:rounded-2xl"
           >
-            <div className="flex items-start justify-between gap-2">
-              <h2 className="text-lg font-semibold">{tBl("addBlacklistCustomer")}</h2>
+            <header className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-[#E2E8F0] bg-white px-5 py-4 sm:px-6 sm:py-5">
+              <div className="flex min-w-0 items-start gap-3">
+                <span
+                  aria-hidden="true"
+                  className="mt-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-amber-200 bg-amber-50 text-amber-700"
+                >
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={1.9}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="h-5 w-5"
+                  >
+                    <path d="M12 3 4 7v5c0 5 3.4 8.5 8 9 4.6-.5 8-4 8-9V7l-8-4Z" />
+                    <path d="M12 8v4M12 16h.01" />
+                  </svg>
+                </span>
+                <div className="min-w-0">
+                  <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#8A6420]">
+                    {tBl("dialogEyebrow")}
+                  </p>
+                  <h2 className="mt-0.5 text-lg font-bold text-[#0F172A]">
+                    {tBl("addBlacklistCustomer")}
+                  </h2>
+                </div>
+              </div>
               <button
                 type="button"
                 aria-label={tCommon("close")}
+                disabled={saving}
                 onClick={closeDialog}
-                className="min-h-10 px-2 text-lg"
+                className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-lg text-[#475569] transition hover:bg-[#F8FAFC] hover:text-[#0F172A] disabled:opacity-50"
               >
                 ×
               </button>
-            </div>
-            <div className="mt-4 flex gap-2">
-              <input
-                value={q}
-                maxLength={120}
-                aria-label={tBl("pickerPlaceholder")}
-                onChange={(e) => search(e.target.value)}
-                placeholder={tBl("pickerPlaceholder")}
-                className="min-h-11 min-w-0 flex-1 rounded-lg border border-[var(--edge)] bg-black/20 px-3 text-sm"
-              />
-              {(q || selected) && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    search("");
-                    setSelected(null);
+            </header>
+
+            <div className="space-y-4 p-5 sm:p-6">
+              <div>
+                <div className="flex gap-2">
+                  <input
+                    value={q}
+                    maxLength={120}
+                    aria-label={tBl("pickerPlaceholder")}
+                    onChange={(e) => search(e.target.value)}
+                    placeholder={tBl("pickerPlaceholder")}
+                    className="min-h-11 min-w-0 flex-1 rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A]"
+                  />
+                  {(q || selected) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        search("");
+                        setSelected(null);
+                      }}
+                      className="min-h-11 rounded-lg border border-[#CBD5E1] bg-white px-3.5 text-sm font-medium text-[#334155] hover:bg-[#F8FAFC]"
+                    >
+                      {tCommon("clear")}
+                    </button>
+                  )}
+                </div>
+                <InlineLoadingBar pending={searching} className="mt-2" />
+                {searching && (
+                  <p className="mt-1.5 text-xs text-[#64748B]">{tCommon("searching")}</p>
+                )}
+                {rows.length > 0 && (
+                  <div className="mt-2 max-h-40 overflow-auto rounded-xl border border-[#DDE3EC] bg-white shadow-sm">
+                    {rows.map((row) => (
+                      <button
+                        type="button"
+                        key={row.id}
+                        onClick={() => {
+                          setSelected(row);
+                          setRows([]);
+                          lastCompletedQueryRef.current = "";
+                          clearField("customerId");
+                        }}
+                        className="block w-full border-b border-[#F1F5F9] px-3.5 py-2.5 text-start text-sm text-[#0F172A] transition last:border-b-0 hover:bg-[#F8FAFC]"
+                      >
+                        <span className="font-semibold">{row.name}</span> ·{" "}
+                        <span className="text-[#475569]">{row.number}</span> ·{" "}
+                        <span className="text-[#64748B]">{row.mobile}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {selected && (
+                  <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-[#D8B467]/45 bg-[#FDF9F0] px-3.5 py-2.5 text-sm">
+                    <span className="font-semibold text-[#7A5922]">
+                      {tBl("selectedCustomer", { name: selected.name, number: selected.number })}
+                    </span>
+                    <span className="text-xs text-[#64748B]">{selected.mobile}</span>
+                  </div>
+                )}
+                <FieldError
+                  id={fieldErrorId("blpick", "customerId")}
+                  message={fieldErrors.customerId}
+                  className="mt-1 text-xs font-medium text-red-600"
+                />
+              </div>
+
+              <label className="grid gap-1.5 text-sm font-medium text-[#334155]">
+                <span>{tCommon("reason")}</span>
+                <input
+                  name="reason"
+                  required
+                  value={reason}
+                  onChange={(e) => {
+                    setReason(e.target.value);
+                    clearField("reason");
                   }}
-                  className="min-h-11 rounded-lg border border-[var(--edge)] px-3 text-sm"
+                  maxLength={300}
+                  aria-invalid={Boolean(fieldErrors.reason)}
+                  aria-describedby={
+                    fieldErrors.reason ? fieldErrorId("blpick", "reason") : undefined
+                  }
+                  className="min-h-11 w-full rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A]"
+                />
+                <FieldError
+                  id={fieldErrorId("blpick", "reason")}
+                  message={fieldErrors.reason}
+                  className="text-xs font-medium text-red-600"
+                />
+              </label>
+
+              <label className="grid gap-1.5 text-sm font-medium text-[#334155]">
+                <span>{tCommon("description")}</span>
+                <textarea
+                  name="description"
+                  required
+                  value={description}
+                  onChange={(e) => {
+                    setDescription(e.target.value);
+                    clearField("description");
+                  }}
+                  maxLength={2000}
+                  aria-invalid={Boolean(fieldErrors.description)}
+                  aria-describedby={
+                    fieldErrors.description ? fieldErrorId("blpick", "description") : undefined
+                  }
+                  className="min-h-24 w-full rounded-lg border border-[#CBD5E1] bg-white p-3 text-sm text-[#0F172A]"
+                />
+                <FieldError
+                  id={fieldErrorId("blpick", "description")}
+                  message={fieldErrors.description}
+                  className="text-xs font-medium text-red-600"
+                />
+              </label>
+
+              <div className="grid gap-3 border-t border-[#E2E8F0] pt-4 sm:grid-cols-2">
+                <div className="text-sm">
+                  <label htmlFor="picker-bl-start" className="block font-medium text-[#334155]">
+                    {tBl("startDateOptional")}
+                  </label>
+                  <CalendarInput
+                    id="picker-bl-start"
+                    value={startsAt}
+                    ariaInvalid={Boolean(fieldErrors.startsAt)}
+                    onChange={(val) => {
+                      setStartsAt(val);
+                      clearField("startsAt");
+                      clearField("endsAt");
+                    }}
+                  />
+                </div>
+                <div className="text-sm">
+                  <label htmlFor="picker-bl-end" className="block font-medium text-[#334155]">
+                    {tBl("endDateOptional")}
+                  </label>
+                  <CalendarInput
+                    id="picker-bl-end"
+                    value={endsAt}
+                    min={startsAt || undefined}
+                    ariaInvalid={Boolean(fieldErrors.endsAt)}
+                    onChange={(val) => {
+                      setEndsAt(val);
+                      clearField("endsAt");
+                    }}
+                  />
+                </div>
+              </div>
+              <FieldError
+                id={fieldErrorId("blpick", "startsAt")}
+                message={fieldErrors.startsAt}
+                className="text-xs font-medium text-red-600"
+              />
+              <FieldError
+                id={fieldErrorId("blpick", "endsAt")}
+                message={fieldErrors.endsAt}
+                className="text-xs font-medium text-red-600"
+              />
+              {showSummaryError && (
+                <p
+                  role="alert"
+                  className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
                 >
-                  {tCommon("clear")}
-                </button>
+                  {translateValidation(t, formError)}
+                </p>
               )}
             </div>
-            <InlineLoadingBar pending={searching} className="mt-2" />
-            {searching && (
-              <p className="mt-1.5 text-xs text-[var(--muted)]">{tCommon("searching")}</p>
-            )}
-            <div className="mt-2 max-h-36 overflow-auto rounded-lg">
-              {rows.map((row) => (
-                <button
-                  type="button"
-                  key={row.id}
-                  onClick={() => {
-                    setSelected(row);
-                    setRows([]);
-                    lastCompletedQueryRef.current = "";
-                    clearField("customerId");
-                  }}
-                  className="block w-full border-b border-[var(--edge)] bg-black/15 p-2.5 text-start text-sm hover:bg-white/10"
-                >
-                  {row.name} · {row.number} · {row.mobile}
-                </button>
-              ))}
-            </div>
-            {selected && (
-              <p className="mt-2 text-sm text-[var(--accent)]">
-                {tBl("selectedCustomer", { name: selected.name, number: selected.number })}
-              </p>
-            )}
-            <FieldError
-              id={fieldErrorId("blpick", "customerId")}
-              message={fieldErrors.customerId}
-              className="mt-1 text-sm text-red-400"
-            />
-            <label className="mt-3 block text-sm">
-              {tCommon("reason")}
-              <input
-                name="reason"
-                required
-                value={reason}
-                onChange={(e) => {
-                  setReason(e.target.value);
-                  clearField("reason");
-                }}
-                maxLength={300}
-                aria-invalid={Boolean(fieldErrors.reason)}
-                aria-describedby={fieldErrors.reason ? fieldErrorId("blpick", "reason") : undefined}
-                className="mt-2 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-black/20 px-3"
-              />
-              <FieldError
-                id={fieldErrorId("blpick", "reason")}
-                message={fieldErrors.reason}
-                className="mt-1 text-sm text-red-400"
-              />
-            </label>
-            <label className="mt-3 block text-sm">
-              {tCommon("description")}
-              <textarea
-                name="description"
-                required
-                value={description}
-                onChange={(e) => {
-                  setDescription(e.target.value);
-                  clearField("description");
-                }}
-                maxLength={2000}
-                aria-invalid={Boolean(fieldErrors.description)}
-                aria-describedby={
-                  fieldErrors.description ? fieldErrorId("blpick", "description") : undefined
-                }
-                className="mt-2 min-h-24 w-full rounded-lg border border-[var(--edge)] bg-black/20 p-3"
-              />
-              <FieldError
-                id={fieldErrorId("blpick", "description")}
-                message={fieldErrors.description}
-                className="mt-1 text-sm text-red-400"
-              />
-            </label>
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              <label htmlFor="picker-bl-start" className="text-sm">
-                {tBl("startDateOptional")}
-                <CalendarInput
-                  id="picker-bl-start"
-                  value={startsAt}
-                  ariaInvalid={Boolean(fieldErrors.startsAt)}
-                  onChange={(val) => {
-                    setStartsAt(val);
-                    clearField("startsAt");
-                    clearField("endsAt");
-                  }}
-                />
-              </label>
-              <label htmlFor="picker-bl-end" className="text-sm">
-                {tBl("endDateOptional")}
-                <CalendarInput
-                  id="picker-bl-end"
-                  value={endsAt}
-                  min={startsAt || undefined}
-                  ariaInvalid={Boolean(fieldErrors.endsAt)}
-                  onChange={(val) => {
-                    setEndsAt(val);
-                    clearField("endsAt");
-                  }}
-                />
-              </label>
-            </div>
-            <FieldError
-              id={fieldErrorId("blpick", "startsAt")}
-              message={fieldErrors.startsAt}
-              className="mt-1 text-sm text-red-400"
-            />
-            <FieldError
-              id={fieldErrorId("blpick", "endsAt")}
-              message={fieldErrors.endsAt}
-              className="mt-1 text-sm text-red-400"
-            />
-            {showSummaryError && (
-              <p role="alert" className="mt-3 text-sm text-red-400">
-                {translateValidation(t, formError)}
-              </p>
-            )}
-            <div className="mt-5 flex justify-end gap-2">
+
+            <footer className="sticky bottom-0 flex flex-col-reverse gap-2.5 border-t border-[#E2E8F0] bg-[#F8FAFC] px-5 py-4 sm:flex-row sm:justify-end sm:px-6">
               <button
                 type="button"
                 disabled={saving}
                 onClick={closeDialog}
-                className="min-h-11 rounded-lg border border-[var(--edge)] px-4 text-sm"
+                className="min-h-11 rounded-lg border border-[#CBD5E1] bg-white px-4 text-sm font-medium text-[#334155] transition hover:bg-[#F1F5F9] disabled:opacity-50"
               >
                 {tCommon("cancel")}
               </button>
               <button
                 type="submit"
+                aria-busy={saving || undefined}
                 disabled={saving}
-                className="min-h-11 rounded-lg bg-[var(--accent)] px-4 text-sm font-semibold text-black disabled:opacity-60"
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[var(--accent)] px-5 text-sm font-semibold text-[#0F172A] shadow-sm transition hover:bg-[#B88A3B] disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {saving ? tCommon("saving") : tCommon("save")}
+                {saving && <ButtonSpinner />}
+                <span>{saving ? tCommon("saving") : tCommon("save")}</span>
               </button>
-            </div>
+            </footer>
           </form>
         </div>
       )}

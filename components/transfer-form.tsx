@@ -1,9 +1,10 @@
 "use client";
 import { useTranslations } from "next-intl";
-import { useActionState, useRef, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { transferAction } from "@/app/[locale]/(protected)/transfers/actions";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { FieldError, fieldErrorId } from "@/components/field-error";
+import { useActionToast } from "@/components/toast";
 import { MAX_BAISA, parseOMR } from "@/features/finance/calculations";
 import { omrInput } from "@/features/invoices/calculations";
 import { transferBalance, transferMileage } from "@/features/transfers/calculations";
@@ -45,8 +46,10 @@ export function TransferForm({
   const tFields = useTranslations("fieldLabels");
   const formRef = useRef<HTMLFormElement>(null);
   const confirmedRef = useRef(false);
+  const lastSuccessRef = useRef("");
   const [state, action, pending] = useActionState(transferAction, INITIAL_ACTION_STATE);
-  const [requestId] = useState(() => crypto.randomUUID());
+  useActionToast(state);
+  const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   const [vehicleId, setVehicleId] = useState("");
   const [transferredAtValue, setTransferredAtValue] = useState(transferredAt);
   const [endingKm, setEndingKm] = useState(String(rental.startingKm));
@@ -54,23 +57,50 @@ export function TransferForm({
   const [method, setMethod] = useState<"CASH" | "CARD" | "BANK_TRANSFER">("CASH");
   const [remarks, setRemarks] = useState("");
   const [charges, setCharges] = useState({ damage: "0", washing: "0", petrol: "0", received: "0" });
-  const { fieldErrors, formError, clearField, setErrors, validate } = useFormValidation(
-    state.fieldErrors,
-    state.error,
-  );
+  const { fieldErrors, formError, clearField, resetErrors, setErrors, validate } =
+    useFormValidation(state.fieldErrors, state.error);
   const selected = options.find((o) => o.id === vehicleId);
+
+  useEffect(() => {
+    if (state.status === "success" && state.message && state.message !== lastSuccessRef.current) {
+      lastSuccessRef.current = state.message;
+      setRequestId(crypto.randomUUID());
+      setVehicleId("");
+      setTransferredAtValue(transferredAt);
+      setEndingKm(String(rental.startingKm));
+      setNewStartingKm("");
+      setMethod("CASH");
+      setRemarks("");
+      setCharges({ damage: "0", washing: "0", petrol: "0", received: "0" });
+      resetErrors();
+    }
+  }, [rental.startingKm, resetErrors, state.message, state.status, transferredAt]);
 
   let preview:
     | (ReturnType<typeof transferMileage> & ReturnType<typeof transferBalance>)
     | undefined;
   let calcError = "";
+  type CalcErrorField =
+    | "endingKm"
+    | "newStartingKm"
+    | "damage"
+    | "washing"
+    | "petrol"
+    | "received"
+    | null;
+  let calcErrorField: CalcErrorField = null as CalcErrorField;
   try {
     const parsedEndingKm = parseStrictIntegerValue(endingKm, rental.startingKm, MAX_BAISA);
-    if (parsedEndingKm === null) throw new Error("Enter ending KM.");
+    if (parsedEndingKm === null) {
+      calcErrorField = "endingKm";
+      throw new Error("Ending KM cannot be below starting KM.");
+    }
     if (selected) {
       const parsedNewStart = parseStrictIntegerValue(newStartingKm, selected.startingKm, MAX_BAISA);
-      if (parsedNewStart === null)
+      if (parsedNewStart === null) {
+        calcErrorField = "newStartingKm";
         throw new Error("Replacement vehicle starting KM cannot be below its current odometer.");
+      }
     }
     const mileage = transferMileage({
       startingKm: rental.startingKm,
@@ -80,17 +110,47 @@ export function TransferForm({
       excessRateBaisa: rental.rate,
       openKm: rental.openKm,
     });
-    preview = {
-      ...mileage,
-      ...transferBalance(
-        rental.balance,
-        mileage.extraBaisa +
-          parseOMR(charges.damage) +
-          parseOMR(charges.washing) +
-          parseOMR(charges.petrol),
-        parseOMR(charges.received),
-      ),
-    };
+    let damageBaisa = 0;
+    let washingBaisa = 0;
+    let petrolBaisa = 0;
+    let receivedBaisa = 0;
+    try {
+      damageBaisa = parseOMR(charges.damage);
+    } catch (e) {
+      calcErrorField = "damage";
+      throw e;
+    }
+    try {
+      washingBaisa = parseOMR(charges.washing);
+    } catch (e) {
+      calcErrorField = "washing";
+      throw e;
+    }
+    try {
+      petrolBaisa = parseOMR(charges.petrol);
+    } catch (e) {
+      calcErrorField = "petrol";
+      throw e;
+    }
+    try {
+      receivedBaisa = parseOMR(charges.received);
+    } catch (e) {
+      calcErrorField = "received";
+      throw e;
+    }
+    try {
+      preview = {
+        ...mileage,
+        ...transferBalance(
+          rental.balance,
+          mileage.extraBaisa + damageBaisa + washingBaisa + petrolBaisa,
+          receivedBaisa,
+        ),
+      };
+    } catch (e) {
+      calcErrorField = "received";
+      throw e;
+    }
   } catch (e) {
     calcError = e instanceof Error ? e.message : "Invalid values.";
   }
@@ -216,7 +276,7 @@ export function TransferForm({
               setEndingKm(e.target.value);
               clearField("endingKm");
             }}
-            aria-invalid={Boolean(fieldErrors.endingKm) || Boolean(calcError)}
+            aria-invalid={Boolean(fieldErrors.endingKm) || calcErrorField === "endingKm"}
             aria-describedby={
               fieldErrors.endingKm ? fieldErrorId("transfer", "endingKm") : undefined
             }
@@ -238,7 +298,9 @@ export function TransferForm({
                 setNewStartingKm(e.target.value);
                 clearField("newStartingKm");
               }}
-              aria-invalid={Boolean(fieldErrors.newStartingKm) || Boolean(calcError)}
+              aria-invalid={
+                Boolean(fieldErrors.newStartingKm) || calcErrorField === "newStartingKm"
+              }
               aria-describedby={
                 fieldErrors.newStartingKm ? fieldErrorId("transfer", "newStartingKm") : undefined
               }
@@ -264,7 +326,7 @@ export function TransferForm({
                 setCharges({ ...charges, [k]: e.target.value });
                 clearField(k);
               }}
-              aria-invalid={Boolean(fieldErrors[k]) || Boolean(calcError)}
+              aria-invalid={Boolean(fieldErrors[k]) || calcErrorField === k}
               aria-describedby={fieldErrors[k] ? fieldErrorId("transfer", k) : undefined}
               required
               className="input mt-1"
@@ -329,7 +391,12 @@ export function TransferForm({
         </p>
       )}
       {!calcError && !formError && state.message && (
-        <p role="status">{translateValidation(tRoot, state.message)}</p>
+        <p
+          role="status"
+          className="rounded-lg border border-emerald-500/30 bg-emerald-500/15 px-3.5 py-2.5 text-sm font-medium text-emerald-300"
+        >
+          {translateValidation(tRoot, state.message)}
+        </p>
       )}
       <ConfirmDialog
         title={tTransfers("confirmTitle")}
@@ -345,7 +412,7 @@ export function TransferForm({
           <button
             type="button"
             className="btn"
-            disabled={pending || !selected || !!calcError || !!state.message}
+            disabled={pending || !selected || !!calcError}
             onClick={(event) => {
               if (!runValidation()) {
                 event.preventDefault();

@@ -1,5 +1,8 @@
+import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
+
+initOpenNextCloudflareForDev();
 
 const isProd = process.env.NODE_ENV === "production";
 
@@ -22,6 +25,7 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  allowedDevOrigins: ["127.0.0.1"],
   experimental: { serverActions: { bodySizeLimit: "6mb" } },
   async headers() {
     return [

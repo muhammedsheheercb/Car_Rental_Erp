@@ -1,19 +1,22 @@
 import "server-only";
-import { and, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, or, sql } from "drizzle-orm";
 import { db } from "@/db/client";
 import {
   auditLogs,
   customers,
   rentals,
+  roles,
   serviceExpenses,
   serviceHistory,
   userBranches,
+  userRoles,
   users,
   vehicleBrands,
   vehicleOdometerHistory,
   vehicleServiceSettings,
   vehicleServices,
   vehicles,
+  vehicleTransfers,
 } from "@/db/schema";
 import { can, type Identity } from "@/lib/auth";
 import { omanTodayIso } from "@/lib/validation-primitives";
@@ -33,13 +36,17 @@ async function blockCheck(tx: Tx, vehicleId: string, serviceId?: string) {
     .select({ id: vehicleServices.id })
     .from(vehicleServices)
     .where(
-      and(
-        eq(vehicleServices.vehicleId, vehicleId),
-        eq(vehicleServices.status, "IN_PROGRESS"),
-        serviceId ? ne(vehicleServices.id, serviceId) : undefined,
+      or(
+        and(
+          eq(vehicleServices.vehicleId, vehicleId),
+          eq(vehicleServices.status, "IN_PROGRESS"),
+          serviceId ? ne(vehicleServices.id, serviceId) : undefined,
+        ),
+        sql`exists (select 1 from ${vehicleTransfers} where ${vehicleTransfers.vehicleId}=${vehicleId} and ${vehicleTransfers.receivedAt} is null)`,
       ),
     );
-  if (other) throw new Error("This vehicle already has a service in progress.");
+  if (other)
+    throw new Error("This vehicle already has a service in progress or a pending branch transfer.");
 }
 async function complete(
   tx: Tx,
@@ -132,7 +139,7 @@ export async function createService(raw: unknown, actor: Identity) {
           eq(users.isActive, true),
           input.staffId === actor.id
             ? undefined
-            : sql`exists (select 1 from ${userBranches} where ${userBranches.userId}=${users.id} and ${userBranches.branchId}=${v.branchId})`,
+            : sql`(exists (select 1 from ${userBranches} where ${userBranches.userId}=${users.id} and ${userBranches.branchId}=${v.branchId}) or exists (select 1 from ${userRoles} join ${roles} on ${roles.id}=${userRoles.roleId} where ${userRoles.userId}=${users.id} and ${roles.name}='SUPER_ADMIN'))`,
         ),
       );
     if (!staff) throw new Error("Select active staff assigned to this vehicle's branch.");

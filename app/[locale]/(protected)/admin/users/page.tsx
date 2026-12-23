@@ -1,7 +1,7 @@
 import { and, count, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
-import { TrimmedForm } from "@/components/trimmed-form";
+import { TrimmedForm, TrimmedSubmitButton } from "@/components/trimmed-form";
 import { UserActions } from "@/components/user-actions";
 import { UserPermissionsGrid } from "@/components/user-permissions-grid";
 import { db } from "@/db/client";
@@ -162,13 +162,13 @@ export default async function UsersPage({
             defaultValue={q}
             placeholder={tAdmin("searchUsersPlaceholder")}
             aria-label={tAdmin("searchUsersPlaceholder")}
-            className="min-h-11 rounded-lg border border-[var(--edge)] bg-[var(--surface)] px-3 text-sm"
+            className="min-h-11 w-full min-w-0 rounded-lg border border-[var(--edge)] bg-[var(--surface)] px-3 text-sm"
           />
           <select
             name="role"
             defaultValue={roleFilter}
             aria-label={tAdmin("roleCol")}
-            className="min-h-11 rounded-lg border border-[var(--edge)] bg-[var(--surface)] px-3 text-sm"
+            className="min-h-11 w-full min-w-0 rounded-lg border border-[var(--edge)] bg-[var(--surface)] px-3 text-sm"
           >
             <option value="">{tCommon("allRoles")}</option>
             {assignableRoles.map((role) => (
@@ -181,7 +181,7 @@ export default async function UsersPage({
             name="status"
             defaultValue={statusFilter}
             aria-label={tCommon("status")}
-            className="min-h-11 rounded-lg border border-[var(--edge)] bg-[var(--surface)] px-3 text-sm"
+            className="min-h-11 w-full min-w-0 rounded-lg border border-[var(--edge)] bg-[var(--surface)] px-3 text-sm"
           >
             <option value="">{tCommon("allStatuses")}</option>
             <option value="active">{tStatus("ACTIVE")}</option>
@@ -445,12 +445,9 @@ export default async function UsersPage({
             allowedPermissions={assignablePermissions}
             maxHeightClass="max-h-64"
           />
-          <button
-            type="submit"
-            className="mt-6 min-h-11 w-full rounded-lg bg-[var(--accent)] font-semibold text-black"
-          >
+          <TrimmedSubmitButton className="mt-6 min-h-11 w-full rounded-lg bg-[var(--accent)] font-semibold text-black">
             {tAdmin("createUser")}
-          </button>
+          </TrimmedSubmitButton>
         </TrimmedForm>
       )}
     </div>

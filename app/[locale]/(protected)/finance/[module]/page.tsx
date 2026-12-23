@@ -143,23 +143,21 @@ export default async function FinancePage({
             ),
           )
       : [];
-  const totalsMap =
+  const totalsMap = await totalsBatch(
+    db,
+    rows.map((r) => r.rental.id),
+  );
+  const payableRows =
     module === "payback"
-      ? await totalsBatch(
-          db,
-          rows.map((r) => r.rental.id),
-        )
-      : null;
-  const payableRows = totalsMap
-    ? rows
-        .map((row) => ({ row, summary: totalsMap.get(row.rental.id) }))
-        .filter(
-          (
-            item,
-          ): item is { row: (typeof rows)[number]; summary: NonNullable<typeof item.summary> } =>
-            Boolean(item.summary),
-        )
-    : [];
+      ? rows
+          .map((row) => ({ row, summary: totalsMap.get(row.rental.id) }))
+          .filter(
+            (
+              item,
+            ): item is { row: (typeof rows)[number]; summary: NonNullable<typeof item.summary> } =>
+              Boolean(item.summary),
+          )
+      : [];
   const options = rows
     .filter(
       (row) =>
@@ -167,10 +165,12 @@ export default async function FinancePage({
         (module !== "advance" || ["RESERVED", "ACTIVE"].includes(row.rental.status)) &&
         (module !== "fine" || ["ACTIVE", "RETURNED"].includes(row.rental.status)),
     )
-    .map(bookingOption);
+    .map((row) => bookingOption(row, totalsMap.get(row.rental.id)));
   const refundApprovalOptions =
     module === "payback" && can(actor, "finance", "approve")
-      ? rows.filter((r) => can(actor, "finance", "approve", r.rental.branchId)).map(bookingOption)
+      ? rows
+          .filter((r) => can(actor, "finance", "approve", r.rental.branchId))
+          .map((row) => bookingOption(row, totalsMap.get(row.rental.id)))
       : [];
   const href = (n: number) =>
     `/${locale}/finance/${module}?${new URLSearchParams({

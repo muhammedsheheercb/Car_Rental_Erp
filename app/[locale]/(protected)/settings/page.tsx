@@ -3,9 +3,10 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { ChangePasswordForm, PreferencesForm } from "@/components/settings-account-forms";
-import { AlertSettingsForm } from "@/components/settings-forms";
+import { AlertSettingsForm, DocumentTermsForm } from "@/components/settings-forms";
 import { db } from "@/db/client";
 import { branches, userSignatures } from "@/db/schema";
+import { documentTermsSettings } from "@/features/documents/settings";
 import { fleetAlertSettings } from "@/features/maintenance/settings";
 import { can, requirePagePermission } from "@/lib/auth";
 import { translateStatus } from "@/lib/i18n-helpers";
@@ -17,6 +18,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ local
 
   const [
     policy,
+    docTerms,
     assignedBranches,
     ownSignatureRows,
     cookieStore,
@@ -28,6 +30,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ local
     tNav,
   ] = await Promise.all([
     fleetAlertSettings(),
+    documentTermsSettings(),
     db
       .select({
         id: branches.id,
@@ -206,6 +209,22 @@ export default async function SettingsPage({ params }: { params: Promise<{ local
                 </dd>
               </div>
             </dl>
+          </div>
+        )}
+      </section>
+
+      <section>
+        {["ADMIN", "SUPER_ADMIN"].includes(actor.role) && can(actor, "settings", "update") ? (
+          <DocumentTermsForm initialTerms={docTerms.termsText} />
+        ) : (
+          <div className="rounded-2xl border border-[var(--edge)] bg-[var(--surface)] p-5">
+            <h2 className="text-lg font-semibold">{tSettings("documentTermsTitle")}</h2>
+            <p className="mt-1 text-xs text-[var(--muted)]">
+              {tSettings("documentTermsReadonlyNote")}
+            </p>
+            <div className="mt-3 whitespace-pre-line rounded-xl border border-[var(--edge)] bg-black/20 p-4 text-xs leading-relaxed text-[var(--muted)]">
+              {docTerms.termsText}
+            </div>
           </div>
         )}
       </section>

@@ -120,6 +120,20 @@
       "when": 1796121600000,
       "tag": "0016_rental_overlap_exclusion",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796208000000,
+      "tag": "0017_allow_vehicle_price_override",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796294400000,
+      "tag": "0018_document_terms_settings",
+      "breakpoints": true
     }
   ]
 }

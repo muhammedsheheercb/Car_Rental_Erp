@@ -7,6 +7,7 @@ import {
   getCustomerBlacklistHistoryAction,
   updateBlacklistEntryAction,
 } from "@/app/[locale]/(protected)/customers/actions";
+import { ButtonSpinner } from "@/components/button-spinner";
 import { FieldError, fieldErrorId } from "@/components/field-error";
 import { blacklistUpdateSchema } from "@/features/customers/schemas";
 import { translateValidation } from "@/lib/i18n-helpers";
@@ -151,7 +152,7 @@ export function BlacklistRowActions({
           aria-modal="true"
           aria-label={tBl("editTitle")}
           onMouseDown={() => !saving && setEditing(false)}
-          className="fixed inset-0 z-[60] grid place-items-end bg-black/75 sm:place-items-center sm:p-4"
+          className="fixed inset-0 z-[60] grid place-items-end bg-[#0B1523]/70 backdrop-blur-[2px] sm:place-items-center sm:p-4"
         >
           <form
             noValidate
@@ -160,15 +161,15 @@ export function BlacklistRowActions({
               saveEdit(event.currentTarget);
             }}
             onMouseDown={(event) => event.stopPropagation()}
-            className="max-h-[calc(100dvh-.5rem)] w-full overflow-y-auto rounded-t-2xl border border-[var(--edge)] bg-[var(--raised)] text-start sm:max-h-[90vh] sm:max-w-2xl sm:rounded-2xl"
+            className="max-h-[calc(100dvh-.5rem)] w-full overflow-x-hidden overflow-y-auto rounded-t-2xl border border-[#DDE3EC] bg-white text-start shadow-2xl sm:max-h-[90vh] sm:max-w-xl sm:rounded-2xl"
           >
-            <header className="sticky top-0 flex items-start justify-between gap-3 border-b border-[var(--edge)] bg-[var(--raised)] p-5 sm:p-6">
+            <header className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-[#E2E8F0] bg-white px-5 py-4 sm:px-6 sm:py-5">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-[var(--accent)]">
+                <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#8A6420]">
                   {tBl("editEyebrow")}
                 </p>
-                <h2 className="mt-1 text-xl font-semibold">{tBl("editTitle")}</h2>
-                <p className="mt-1 text-sm text-[var(--muted)]">
+                <h2 className="mt-0.5 text-lg font-bold text-[#0F172A]">{tBl("editTitle")}</h2>
+                <p className="mt-1 text-xs text-[#475569]">
                   {entry.customerName} · {entry.customerNumber}
                 </p>
               </div>
@@ -177,15 +178,15 @@ export function BlacklistRowActions({
                 aria-label={tCommon("close")}
                 disabled={saving}
                 onClick={() => setEditing(false)}
-                className="min-h-11 px-3 text-lg"
+                className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-lg text-[#475569] transition hover:bg-[#F8FAFC] hover:text-[#0F172A] disabled:opacity-50"
               >
                 ×
               </button>
             </header>
 
             <div className="space-y-4 p-5 sm:p-6">
-              <label className="block text-sm">
-                {tCommon("reason")}
+              <label className="grid gap-1.5 text-sm font-medium text-[#334155]">
+                <span>{tCommon("reason")}</span>
                 <input
                   name="reason"
                   required
@@ -199,17 +200,17 @@ export function BlacklistRowActions({
                     fieldErrors.reason ? fieldErrorId(`bledit-${entry.id}`, "reason") : undefined
                   }
                   maxLength={300}
-                  className="mt-2 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-black/20 px-3"
+                  className="min-h-11 w-full rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A]"
                 />
               </label>
               <FieldError
                 id={fieldErrorId(`bledit-${entry.id}`, "reason")}
                 message={fieldErrors.reason}
-                className="text-sm text-red-400"
+                className="text-xs font-medium text-red-600"
               />
 
-              <label className="block text-sm">
-                {tCommon("description")}
+              <label className="grid gap-1.5 text-sm font-medium text-[#334155]">
+                <span>{tCommon("description")}</span>
                 <textarea
                   name="description"
                   required
@@ -225,17 +226,20 @@ export function BlacklistRowActions({
                       : undefined
                   }
                   maxLength={2000}
-                  className="mt-2 min-h-28 w-full rounded-lg border border-[var(--edge)] bg-black/20 p-3"
+                  className="min-h-24 w-full rounded-lg border border-[#CBD5E1] bg-white p-3 text-sm text-[#0F172A]"
                 />
               </label>
               <FieldError
                 id={fieldErrorId(`bledit-${entry.id}`, "description")}
                 message={fieldErrors.description}
-                className="text-sm text-red-400"
+                className="text-xs font-medium text-red-600"
               />
 
-              <div className="grid gap-4 sm:grid-cols-2">
-                <label htmlFor={`edit-bl-start-${entry.id}`} className="text-sm">
+              <div className="grid gap-4 border-t border-[#E2E8F0] pt-4 sm:grid-cols-2">
+                <label
+                  htmlFor={`edit-bl-start-${entry.id}`}
+                  className="text-sm font-medium text-[#334155]"
+                >
                   {tBl("startDateOptional")}
                   <CalendarInput
                     id={`edit-bl-start-${entry.id}`}
@@ -248,7 +252,10 @@ export function BlacklistRowActions({
                     }}
                   />
                 </label>
-                <label htmlFor={`edit-bl-end-${entry.id}`} className="text-sm">
+                <label
+                  htmlFor={`edit-bl-end-${entry.id}`}
+                  className="text-sm font-medium text-[#334155]"
+                >
                   {tBl("endDateOptional")}
                   <CalendarInput
                     id={`edit-bl-end-${entry.id}`}
@@ -265,35 +272,40 @@ export function BlacklistRowActions({
               <FieldError
                 id={fieldErrorId(`bledit-${entry.id}`, "startsAt")}
                 message={fieldErrors.startsAt}
-                className="text-sm text-red-400"
+                className="text-xs font-medium text-red-600"
               />
               <FieldError
                 id={fieldErrorId(`bledit-${entry.id}`, "endsAt")}
                 message={fieldErrors.endsAt}
-                className="text-sm text-red-400"
+                className="text-xs font-medium text-red-600"
               />
               {showSummaryError && (
-                <p role="alert" className="text-sm text-red-400">
+                <p
+                  role="alert"
+                  className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+                >
                   {translateValidation(t, formError)}
                 </p>
               )}
             </div>
 
-            <footer className="sticky bottom-0 flex flex-col-reverse gap-3 border-t border-[var(--edge)] bg-[var(--raised)] p-5 sm:flex-row sm:justify-end sm:p-6">
+            <footer className="sticky bottom-0 flex flex-col-reverse gap-2.5 border-t border-[#E2E8F0] bg-[#F8FAFC] px-5 py-4 sm:flex-row sm:justify-end sm:px-6">
               <button
                 type="button"
                 disabled={saving}
                 onClick={() => setEditing(false)}
-                className="min-h-11 rounded-lg border border-[var(--edge)] px-4 text-sm"
+                className="min-h-11 rounded-lg border border-[#CBD5E1] bg-white px-4 text-sm font-medium text-[#334155] transition hover:bg-[#F1F5F9] disabled:opacity-50"
               >
                 {tCommon("cancel")}
               </button>
               <button
                 type="submit"
+                aria-busy={saving || undefined}
                 disabled={saving}
-                className="min-h-11 rounded-lg bg-[var(--accent)] px-4 text-sm font-semibold text-black disabled:opacity-60"
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[var(--accent)] px-5 text-sm font-semibold text-[#0F172A] shadow-sm transition hover:bg-[#B88A3B] disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {saving ? tCommon("saving") : tCommon("saveChanges")}
+                {saving && <ButtonSpinner />}
+                <span>{saving ? tCommon("saving") : tCommon("saveChanges")}</span>
               </button>
             </footer>
           </form>

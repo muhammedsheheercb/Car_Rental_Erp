@@ -83,25 +83,39 @@ export default async function CustomerLedgerPrintPage({
       </div>
 
       <article className="print-document" aria-label={tLedger("statementTitle")}>
-        <div className="document-heading">
-          <div>
-            <div className="document-brand">
-              MUSCAT <span>CARS</span>
+        <div className="document-top-ribbon" aria-hidden="true">
+          <span className="document-top-ribbon-navy" />
+          <span className="document-top-ribbon-gold" />
+        </div>
+        <header className="document-heading">
+          <div className="document-brand-block">
+            <div className="document-crest" aria-hidden="true">
+              MC
             </div>
-            <p>{tLedger("title")}</p>
-            <p>{tReports("omanCurrency")}</p>
+            <div>
+              <div className="document-brand">
+                MUSCAT <span>CARS</span>
+              </div>
+              <p className="document-brand-ar" dir="rtl">
+                مسقط لتأجير السيارات · سلطنة عُمان
+              </p>
+              <p className="document-branch-meta">
+                {tLedger("title")} · {tReports("omanCurrency")}
+              </p>
+            </div>
           </div>
           <div className="document-heading-right">
+            <span className="document-type-tag">كشف حساب عميل</span>
             <h1>{tLedger("statementTitle")}</h1>
             <p className="document-number">{data.customer.customerNumber}</p>
-            <p>
+            <p className="document-meta-line">
               {tReports("period")}: {periodLabel} · {typeLabel}
             </p>
-            <p>
+            <p className="document-meta-line">
               {tReports("generated")}: {printedAt} ({tCommon("omanTime")})
             </p>
           </div>
-        </div>
+        </header>
 
         <div className="document-body">
           <section>
@@ -221,33 +235,35 @@ export default async function CustomerLedgerPrintPage({
           {!!data.bookings.length && (
             <section>
               <h2>{tLedger("bookingHistory", { count: data.bookings.length })}</h2>
-              <table className="document-table">
-                <thead>
-                  <tr>
-                    <th>{tReports("columns.Agreement")}</th>
-                    <th>{tCommon("vehicle")}</th>
-                    <th>{tReports("columns.Period (Oman)")}</th>
-                    <th>{tCommon("status")}</th>
-                    <th className="document-money">{tCommon("total")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.bookings.map((b) => (
-                    <tr key={b.id}>
-                      <td>{b.agreementNumber}</td>
-                      <td>
-                        {b.brandName} {b.modelName} ({b.registrationNumber})
-                      </td>
-                      <td>
-                        {formatOmanDateTimeDisplay(b.startsAt)} —{" "}
-                        {formatOmanDateTimeDisplay(b.actualReturnAt ?? b.expectedReturnAt)}
-                      </td>
-                      <td>{translateStatus(tStatus, b.status)}</td>
-                      <td className="document-money">{formatOMR(b.totalBaisa)}</td>
+              <div className="overflow-x-auto print:overflow-visible">
+                <table className="document-table">
+                  <thead>
+                    <tr>
+                      <th>{tReports("columns.Agreement")}</th>
+                      <th>{tCommon("vehicle")}</th>
+                      <th>{tReports("columns.Period (Oman)")}</th>
+                      <th>{tCommon("status")}</th>
+                      <th className="document-money">{tCommon("total")}</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {data.bookings.map((b) => (
+                      <tr key={b.id}>
+                        <td>{b.agreementNumber}</td>
+                        <td>
+                          {b.brandName} {b.modelName} ({b.registrationNumber})
+                        </td>
+                        <td>
+                          {formatOmanDateTimeDisplay(b.startsAt)} —{" "}
+                          {formatOmanDateTimeDisplay(b.actualReturnAt ?? b.expectedReturnAt)}
+                        </td>
+                        <td>{translateStatus(tStatus, b.status)}</td>
+                        <td className="document-money">{formatOMR(b.totalBaisa)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </section>
           )}
 
@@ -255,55 +271,59 @@ export default async function CustomerLedgerPrintPage({
             <h2>
               {tLedger("chronologicalTitle")} ({data.ledger.filteredRows.length} · {periodLabel})
             </h2>
-            <table className="document-table">
-              <thead>
-                <tr>
-                  <th>{tCommon("dateTimeOman")}</th>
-                  <th>{tLedger("transactionType")}</th>
-                  <th>{tCommon("reference")}</th>
-                  <th>{tCommon("description")}</th>
-                  <th className="document-money">{tLedger("debitCol")}</th>
-                  <th className="document-money">{tLedger("creditCol")}</th>
-                  <th className="document-money">{tLedger("runningBalanceCol")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.filters.from && (
+            <div className="overflow-x-auto print:overflow-visible">
+              <table className="document-table">
+                <thead>
                   <tr>
-                    <td>{tLedger("openingBefore", { date: data.filters.from })}</td>
-                    <td>{tLedger("openingBalance")}</td>
-                    <td>—</td>
-                    <td>{tLedger("openingBroughtForward")}</td>
-                    <td className="document-money">—</td>
-                    <td className="document-money">—</td>
-                    <td className="document-money">{formatOMR(data.ledger.openingBalanceBaisa)}</td>
+                    <th>{tCommon("dateTimeOman")}</th>
+                    <th>{tLedger("transactionType")}</th>
+                    <th>{tCommon("reference")}</th>
+                    <th>{tCommon("description")}</th>
+                    <th className="document-money">{tLedger("debitCol")}</th>
+                    <th className="document-money">{tLedger("creditCol")}</th>
+                    <th className="document-money">{tLedger("runningBalanceCol")}</th>
                   </tr>
-                )}
-                {data.ledger.filteredRows.map((entry) => (
-                  <tr key={entry.id}>
-                    <td>{formatOmanDateTimeDisplay(entry.createdAt)}</td>
-                    <td>{translateStatus(tStatus, entry.displayType)}</td>
-                    <td>
-                      {[entry.agreementNumber, entry.receiptNumber].filter(Boolean).join(" / ") ||
-                        "—"}
-                    </td>
-                    <td>{entry.description}</td>
-                    <td className="document-money">
-                      {entry.debitBaisa > 0 ? formatOMR(entry.debitBaisa) : "—"}
-                    </td>
-                    <td className="document-money">
-                      {entry.creditBaisa > 0 ? formatOMR(entry.creditBaisa) : "—"}
-                    </td>
-                    <td className="document-money">{formatOMR(entry.runningBalanceBaisa)}</td>
-                  </tr>
-                ))}
-                {!data.ledger.filteredRows.length && (
-                  <tr>
-                    <td colSpan={7}>{tLedger("noTransactions")}</td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {data.filters.from && (
+                    <tr>
+                      <td>{tLedger("openingBefore", { date: data.filters.from })}</td>
+                      <td>{tLedger("openingBalance")}</td>
+                      <td>—</td>
+                      <td>{tLedger("openingBroughtForward")}</td>
+                      <td className="document-money">—</td>
+                      <td className="document-money">—</td>
+                      <td className="document-money">
+                        {formatOMR(data.ledger.openingBalanceBaisa)}
+                      </td>
+                    </tr>
+                  )}
+                  {data.ledger.filteredRows.map((entry) => (
+                    <tr key={entry.id}>
+                      <td>{formatOmanDateTimeDisplay(entry.createdAt)}</td>
+                      <td>{translateStatus(tStatus, entry.displayType)}</td>
+                      <td>
+                        {[entry.agreementNumber, entry.receiptNumber].filter(Boolean).join(" / ") ||
+                          "—"}
+                      </td>
+                      <td>{entry.description}</td>
+                      <td className="document-money">
+                        {entry.debitBaisa > 0 ? formatOMR(entry.debitBaisa) : "—"}
+                      </td>
+                      <td className="document-money">
+                        {entry.creditBaisa > 0 ? formatOMR(entry.creditBaisa) : "—"}
+                      </td>
+                      <td className="document-money">{formatOMR(entry.runningBalanceBaisa)}</td>
+                    </tr>
+                  ))}
+                  {!data.ledger.filteredRows.length && (
+                    <tr>
+                      <td colSpan={7}>{tLedger("noTransactions")}</td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
           </section>
         </div>
 

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 import { setUserActiveAction, updateUserAction } from "@/app/[locale]/(protected)/admin/actions";
+import { ButtonSpinner } from "@/components/button-spinner";
 import { FieldError, fieldErrorId } from "@/components/field-error";
 import { userUpdateSchema } from "@/features/admin/schemas";
 import type { UserRole } from "@/features/admin/users";
@@ -311,9 +312,11 @@ export function UserActions({
               <button
                 type="submit"
                 disabled={pending}
-                className="min-h-11 rounded-lg bg-[var(--accent)] px-5 text-sm font-semibold text-black disabled:opacity-60"
+                aria-busy={pending || undefined}
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[var(--accent)] px-5 text-sm font-semibold text-black disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {pending ? tCommon("saving") : tCommon("saveChanges")}
+                {pending && <ButtonSpinner />}
+                <span>{pending ? tCommon("saving") : tCommon("saveChanges")}</span>
               </button>
             </footer>
           </form>

@@ -1137,24 +1137,40 @@ describe("4. Vehicle Master (Brands & Models) validation & server actions", () =
 });
 
 describe("5. Customer Management validation, document uploads & branch-scoped details", () => {
-  it("validates required fields, Oman/international mobile, email, IDs, dates, and blacklist ranges", () => {
+  it("validates required fields, digits-only 8-15 mobile (no spaces), email, IDs, dates, and blacklist ranges", () => {
     const ok = customerSchema.safeParse(validCustomerInput());
     expect(ok.success).toBe(true);
     if (ok.success) {
       expect(ok.data.name).toBe("Ahmed Al-Balushi");
-      expect(ok.data.mobile).toBe("+96892345678");
+      expect(ok.data.mobile).toBe("92345678");
       expect(ok.data.civilIdNumber).toBe("12345678");
       expect(ok.data.drivingLicenceNumber).toBe("DL-889900");
     }
 
-    // Mobile formats: international valid, invalid Oman prefix / short rejected
-    expect(customerSchema.safeParse(validCustomerInput({ mobile: "+971501234567" })).success).toBe(
+    // Mobile formats: any 8-15 digit number valid; spaces, symbols, letters, <8 or >15 digits rejected
+    expect(customerSchema.safeParse(validCustomerInput({ mobile: "971501234567" })).success).toBe(
       true,
     );
-    expect(customerSchema.safeParse(validCustomerInput({ mobile: "12345678" })).success).toBe(
+    expect(customerSchema.safeParse(validCustomerInput({ mobile: "12345678" })).success).toBe(true);
+    expect(
+      customerSchema.safeParse(validCustomerInput({ mobile: "123456789012345" })).success,
+    ).toBe(true);
+    expect(customerSchema.safeParse(validCustomerInput({ mobile: "9123456" })).success).toBe(false);
+    expect(
+      customerSchema.safeParse(validCustomerInput({ mobile: "1234567890123456" })).success,
+    ).toBe(false);
+    expect(customerSchema.safeParse(validCustomerInput({ mobile: "9123 4567" })).success).toBe(
       false,
     );
-    expect(customerSchema.safeParse(validCustomerInput({ mobile: "9123456" })).success).toBe(false);
+    expect(customerSchema.safeParse(validCustomerInput({ mobile: " 91234567" })).success).toBe(
+      false,
+    );
+    expect(customerSchema.safeParse(validCustomerInput({ mobile: "+96891234567" })).success).toBe(
+      false,
+    );
+    expect(customerSchema.safeParse(validCustomerInput({ mobile: "9123abcd" })).success).toBe(
+      false,
+    );
 
     // Email formats: blank & malformed rejected
     const blankEmail = customerSchema.safeParse(validCustomerInput({ email: "" }));

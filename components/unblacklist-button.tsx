@@ -41,7 +41,7 @@ export function UnblacklistButton({
         <button
           type="button"
           disabled={pending}
-          className="min-h-10 rounded-lg border border-[var(--edge)] px-2 text-sm text-[var(--accent)]"
+          className="inline-flex h-9 items-center rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-xs font-semibold text-emerald-800 transition hover:border-emerald-300 hover:bg-emerald-100 disabled:opacity-50"
         >
           {pending ? tCust("removing") : tCust("removeFromBlacklist")}
         </button>

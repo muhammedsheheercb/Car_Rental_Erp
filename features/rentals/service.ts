@@ -1,9 +1,10 @@
 import "server-only";
-import { and, eq, gt, inArray, lt, ne, not, or } from "drizzle-orm";
+import { and, eq, gt, inArray, lt, ne, not, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db/client";
 import {
   auditLogs,
+  branches,
   customerLedger,
   payments,
   rentalCharges,
@@ -58,7 +59,15 @@ export async function createReservation(rawInput: unknown | ReservationDTO, acto
   return db.transaction(async (tx) => {
     // Lock the fleet row first: concurrent checkouts for one vehicle serialize here.
     const [vehicle] = await tx
-      .select()
+      .select({
+        id: vehicles.id,
+        branchId: vehicles.branchId,
+        isActive: vehicles.isActive,
+        status: vehicles.status,
+        currentOdometerKm: vehicles.currentOdometerKm,
+        pickupBranchActive: sql<boolean>`exists (select 1 from ${branches} where ${branches.id} = ${input.pickupBranchId} and ${branches.isActive} = true)`,
+        returnBranchActive: sql<boolean>`exists (select 1 from ${branches} where ${branches.id} = ${input.returnBranchId} and ${branches.isActive} = true)`,
+      })
       .from(vehicles)
       .where(and(eq(vehicles.id, input.vehicleId), not(operationalBlocking)))
       .for("update");
@@ -67,6 +76,8 @@ export async function createReservation(rawInput: unknown | ReservationDTO, acto
     if (!can(actor, "rentals", "create", vehicle.branchId)) throw new Error("FORBIDDEN");
     if (input.branchId !== vehicle.branchId)
       throw new Error("Booking branch must match the vehicle's assigned branch.");
+    if (vehicle.pickupBranchActive === false || vehicle.returnBranchActive === false)
+      throw new Error("Pickup and return branches must be active.");
     if (input.pickupOdometerKm < vehicle.currentOdometerKm)
       throw new Error("Starting KM cannot be below the current vehicle odometer.");
     await assertCustomerCanBeBooked(input.customerId, tx);

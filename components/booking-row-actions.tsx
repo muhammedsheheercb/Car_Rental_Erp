@@ -304,7 +304,7 @@ export function BookingRowActions({
             noValidate
             onSubmit={submitStartRental}
             onMouseDown={(event) => event.stopPropagation()}
-            className="w-full rounded-t-2xl border border-[var(--edge)] bg-[var(--raised)] p-5 text-start sm:max-w-md sm:rounded-2xl sm:p-6"
+            className="max-h-[calc(100dvh-2rem)] w-full overflow-y-auto rounded-t-2xl border border-[var(--edge)] bg-[var(--raised)] p-5 text-start sm:max-w-md sm:rounded-2xl sm:p-6"
           >
             <p className="text-xs font-semibold uppercase tracking-wide text-[var(--accent)]">
               {tRentals("pickupEyebrow")}

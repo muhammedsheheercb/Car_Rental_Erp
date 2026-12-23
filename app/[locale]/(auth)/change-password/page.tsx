@@ -1,7 +1,9 @@
 "use client";
 import { useTranslations } from "next-intl";
 import { useActionState, useState } from "react";
+import { ButtonSpinner } from "@/components/button-spinner";
 import { FieldError, fieldErrorId } from "@/components/field-error";
+import { useActionToast } from "@/components/toast";
 import { settingsPasswordSchema } from "@/features/auth/schemas";
 import { INITIAL_ACTION_STATE } from "@/lib/action-state";
 import { translateValidation } from "@/lib/i18n-helpers";
@@ -12,8 +14,8 @@ export default function ChangePasswordPage() {
   const t = useTranslations();
   const tAuth = useTranslations("auth");
   const tCommon = useTranslations("common");
-  const tSettings = useTranslations("settings");
   const [state, action, pending] = useActionState(changePasswordAction, INITIAL_ACTION_STATE);
+  useActionToast(state);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -55,7 +57,7 @@ export default function ChangePasswordPage() {
             type="button"
             aria-pressed={showPasswords}
             onClick={() => setShowPasswords((v) => !v)}
-            className="text-xs font-medium text-[var(--accent)] hover:underline"
+            className="text-xs font-medium text-[var(--accent-ink)] hover:underline"
           >
             {showPasswords ? tAuth("hidePassword") : tAuth("showPassword")}
           </button>
@@ -114,7 +116,7 @@ export default function ChangePasswordPage() {
           />
         </label>
         <label className="mt-4 block text-sm">
-          {tSettings("confirmNewPassword")}
+          {tAuth("confirmPassword")}
           <input
             required
             aria-required="true"
@@ -148,9 +150,11 @@ export default function ChangePasswordPage() {
         <button
           type="submit"
           disabled={pending}
-          className="mt-6 min-h-11 w-full rounded-lg bg-[var(--accent)] font-semibold text-black disabled:opacity-60"
+          aria-busy={pending || undefined}
+          className="mt-6 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-[var(--accent)] font-semibold text-black disabled:cursor-not-allowed disabled:opacity-60"
         >
-          {pending ? tCommon("saving") : tAuth("secureAccount")}
+          {pending && <ButtonSpinner />}
+          <span>{pending ? tCommon("saving") : tAuth("secureAccount")}</span>
         </button>
       </form>
     </main>

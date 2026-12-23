@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 import { updateBrandAction } from "@/app/[locale]/(protected)/fleet/actions";
+import { ButtonSpinner } from "@/components/button-spinner";
 import { FieldError, fieldErrorId } from "@/components/field-error";
 import { brandSchema } from "@/features/fleet/schemas";
 import { translateValidation } from "@/lib/i18n-helpers";
@@ -146,9 +147,11 @@ export function BrandEditButton({
               <button
                 type="submit"
                 disabled={pending}
-                className="min-h-11 rounded-lg bg-[var(--accent)] px-4 font-semibold text-black"
+                aria-busy={pending || undefined}
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[var(--accent)] px-4 font-semibold text-black disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {pending ? tCommon("updating") : tCommon("update")}
+                {pending && <ButtonSpinner />}
+                <span>{pending ? tCommon("updating") : tCommon("update")}</span>
               </button>
             </div>
           </form>

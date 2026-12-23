@@ -4,6 +4,7 @@ import { hash, verify } from "@node-rs/argon2";
 import { and, count, eq, gt, lt, or, sql } from "drizzle-orm";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { getLocale } from "next-intl/server";
 import { cache } from "react";
 import { db } from "@/db/client";
 import {
@@ -184,14 +185,41 @@ export type Identity = {
   mustChangePassword: boolean;
 };
 
+function isTransientDbError(error: unknown): boolean {
+  const cause =
+    error && typeof error === "object" && "cause" in error
+      ? (error as { cause?: { code?: string; message?: string } }).cause
+      : undefined;
+  const code =
+    (error && typeof error === "object" && "code" in error
+      ? String((error as { code?: unknown }).code)
+      : "") || String(cause?.code ?? "");
+  const message = `${error instanceof Error ? error.message : ""} ${cause?.message ?? ""}`;
+  return /CONNECT_TIMEOUT|CONNECTION_ENDED|CONNECTION_CLOSED|ECONNRESET|ETIMEDOUT/i.test(
+    `${code} ${message}`,
+  );
+}
+
+async function querySession(tokenHash: string) {
+  const run = () =>
+    db
+      .select()
+      .from(sessions)
+      .where(and(eq(sessions.tokenHash, tokenHash), gt(sessions.expiresAt, new Date())))
+      .limit(1);
+  try {
+    return await run();
+  } catch (error) {
+    if (!isTransientDbError(error)) throw error;
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    return await run();
+  }
+}
+
 async function loadIdentity(): Promise<Identity | null> {
   const token = (await cookies()).get(COOKIE)?.value;
   if (!token) return null;
-  const [session] = await db
-    .select()
-    .from(sessions)
-    .where(and(eq(sessions.tokenHash, hashText(token)), gt(sessions.expiresAt, new Date())))
-    .limit(1);
+  const [session] = await querySession(hashText(token));
   if (!session) return null;
   const [user] = await db
     .select()
@@ -231,12 +259,22 @@ async function loadIdentity(): Promise<Identity | null> {
 // Per-request deduplication via React.cache eliminates 15 redundant auth queries across Layout -> AppShell -> Page.
 export const getIdentity = cache(loadIdentity);
 
+async function resolveLocale(explicit?: string): Promise<"en" | "ar"> {
+  if (explicit === "ar" || explicit === "en") return explicit;
+  try {
+    const loc = await getLocale();
+    return loc === "ar" ? "ar" : "en";
+  } catch {
+    return "en";
+  }
+}
+
 export async function requireIdentity(options?: {
   allowMustChangePassword?: boolean;
   locale?: string;
 }) {
   const identity = await getIdentity();
-  const loc = options?.locale === "ar" ? "ar" : "en";
+  const loc = await resolveLocale(options?.locale);
   if (!identity) redirect(`/${loc}/login`);
   if (identity.mustChangePassword && !options?.allowMustChangePassword) {
     redirect(`/${loc}/change-password`);
@@ -254,7 +292,7 @@ export function can(identity: Identity, module: string, action: string, branchId
 
 export async function requirePermission(module: string, action: string, branchId?: string) {
   const identity = await getIdentity();
-  if (!identity) redirect("/en/login");
+  if (!identity) redirect(`/${await resolveLocale()}/login`);
   if (identity.mustChangePassword) throw new Error("PASSWORD_CHANGE_REQUIRED");
   if (!can(identity, module, action, branchId)) throw new Error("FORBIDDEN");
   return identity;

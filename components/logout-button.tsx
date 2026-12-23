@@ -11,8 +11,14 @@ export function LogoutButton() {
     <ConfirmDialog
       title={tAuth("logoutTitle")}
       description={tAuth("logoutDescription")}
-      confirmLabel={pending ? tAuth("loggingOut") : tNav("logout")}
-      onConfirm={() => startTransition(() => logoutAction())}
+      confirmLabel={tNav("logout")}
+      processingLabel={tAuth("loggingOut")}
+      pending={pending}
+      onConfirm={() => {
+        startTransition(async () => {
+          await logoutAction();
+        });
+      }}
       trigger={
         <button
           type="button"

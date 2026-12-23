@@ -1,6 +1,7 @@
 "use client";
 import { useTranslations } from "next-intl";
 import { useActionState, useEffect, useRef, useState } from "react";
+import { ButtonSpinner } from "@/components/button-spinner";
 import { FieldError, fieldErrorId } from "@/components/field-error";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { useToast } from "@/components/toast";
@@ -134,9 +135,11 @@ export default function LoginPage() {
         <button
           type="submit"
           disabled={pending}
-          className="mt-7 min-h-11 w-full rounded-lg bg-[var(--accent)] px-4 font-semibold text-black disabled:opacity-60"
+          aria-busy={pending || undefined}
+          className="mt-7 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-[var(--accent)] px-4 font-semibold text-black disabled:cursor-not-allowed disabled:opacity-60"
         >
-          {pending ? tAuth("signingIn") : tAuth("signIn")}
+          {pending && <ButtonSpinner />}
+          <span>{pending ? tAuth("signingIn") : tAuth("signIn")}</span>
         </button>
       </form>
     </main>

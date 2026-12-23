@@ -1,7 +1,8 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useRef, useTransition } from "react";
+import { createContext, useContext, useRef, useTransition } from "react";
+import { ButtonSpinner } from "@/components/button-spinner";
 import { branchCreateSchema, userSchema } from "@/features/admin/schemas";
 import { brandSchema } from "@/features/fleet/schemas";
 import { formDataToObject, type MutationResult } from "@/lib/action-state";
@@ -11,6 +12,32 @@ import { useToast } from "./toast";
 
 type SchemaName = "branchCreate" | "userCreate" | "brandCreate";
 type Action = (formData: FormData) => MutationResult | Promise<MutationResult>;
+
+const TrimmedFormContext = createContext<{ pending: boolean }>({ pending: false });
+
+export function TrimmedSubmitButton({
+  children,
+  pendingLabel,
+  className = "",
+}: {
+  children: React.ReactNode;
+  pendingLabel?: string;
+  className?: string;
+}) {
+  const { pending } = useContext(TrimmedFormContext);
+  const tCommon = useTranslations("common");
+  return (
+    <button
+      type="submit"
+      disabled={pending}
+      aria-busy={pending || undefined}
+      className={`inline-flex items-center justify-center gap-2 disabled:cursor-not-allowed disabled:opacity-60 ${className}`}
+    >
+      {pending && <ButtonSpinner />}
+      <span>{pending ? (pendingLabel ?? tCommon("saving")) : children}</span>
+    </button>
+  );
+}
 
 export function TrimmedForm({
   action,
@@ -25,6 +52,7 @@ export function TrimmedForm({
 }) {
   const t = useTranslations();
   const formRef = useRef<HTMLFormElement>(null);
+  const submittingRef = useRef(false);
   const [pending, startTransition] = useTransition();
   const { complete, loading } = useToast();
   const { fieldErrors, formError, clearField, resetErrors, setErrors, validate } =
@@ -46,6 +74,7 @@ export function TrimmedForm({
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (pending || submittingRef.current) return;
     const form = event.currentTarget;
     const rawFormData = new FormData(form);
 
@@ -95,6 +124,7 @@ export function TrimmedForm({
       }
     }
 
+    submittingRef.current = true;
     startTransition(async () => {
       const key = `form:${schemaName ?? "mutation"}`;
       loading("Saving…", key);
@@ -115,6 +145,8 @@ export function TrimmedForm({
         const msg = "We could not save your changes. Please try again.";
         setErrors(msg);
         complete(key, msg, "error");
+      } finally {
+        submittingRef.current = false;
       }
     });
   }
@@ -137,9 +169,11 @@ export function TrimmedForm({
       className={className}
       aria-busy={pending}
     >
-      <fieldset disabled={pending} className="contents">
-        {children}
-      </fieldset>
+      <TrimmedFormContext.Provider value={{ pending }}>
+        <fieldset disabled={pending} className="contents">
+          {children}
+        </fieldset>
+      </TrimmedFormContext.Provider>
       {uniqueErrors.length > 0 && (
         <div
           role="alert"

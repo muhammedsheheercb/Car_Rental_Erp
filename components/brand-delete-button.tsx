@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 import { useTransition } from "react";
 import { deleteBrandAction } from "@/app/[locale]/(protected)/fleet/actions";
+import { ButtonSpinner } from "./button-spinner";
 import { ConfirmDialog } from "./confirm-dialog";
 import { useToast } from "./toast";
 
@@ -15,7 +16,9 @@ export function BrandDeleteButton({ id }: { id: string }) {
     <ConfirmDialog
       title={tMaster("deleteBrandTitle")}
       description={tMaster("deleteBrandDesc")}
-      confirmLabel={pending ? tCommon("deleting") : tCommon("delete")}
+      confirmLabel={tCommon("delete")}
+      processingLabel={tCommon("deleting")}
+      pending={pending}
       onConfirm={() =>
         startTransition(async () => {
           const result = await deleteBrandAction(id);
@@ -23,8 +26,14 @@ export function BrandDeleteButton({ id }: { id: string }) {
         })
       }
       trigger={
-        <button type="button" disabled={pending} className="min-h-11 px-3 text-red-300">
-          {pending ? tCommon("deleting") : tCommon("delete")}
+        <button
+          type="button"
+          disabled={pending}
+          aria-busy={pending || undefined}
+          className="inline-flex min-h-11 items-center justify-center gap-1.5 px-3 text-red-300 disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {pending && <ButtonSpinner className="h-3.5 w-3.5" />}
+          <span>{pending ? tCommon("deleting") : tCommon("delete")}</span>
         </button>
       }
     />

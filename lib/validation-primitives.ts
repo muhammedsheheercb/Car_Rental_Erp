@@ -230,12 +230,7 @@ export const pricingPeriodSchema = z.enum(["DAILY", "WEEKLY", "MONTHLY"], {
 });
 
 export function normalizeMobile(value: string): string {
-  const trimmedValue = value.trim();
-  const compact = trimmedValue.replace(/[\s-]+/g, "");
-  if (/^[279]\d{7}$/.test(compact)) return `+968${compact}`;
-  const omanPrefixed = compact.match(/^(?:\+968|00968)([279]\d{7})$/);
-  if (omanPrefixed) return `+968${omanPrefixed[1]}`;
-  return trimmedValue;
+  return value;
 }
 
 export function normalizeCodeIdentifier(value: string): string {

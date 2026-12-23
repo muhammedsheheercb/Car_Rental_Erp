@@ -34,6 +34,12 @@ export function SearchableCombobox({
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const root = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (open && !disabled) {
+      searchInputRef.current?.focus();
+    }
+  }, [open, disabled]);
   const results = useMemo(
     () =>
       options.filter((option) =>
@@ -99,6 +105,7 @@ export function SearchableCombobox({
       {open && !disabled && (
         <div className="absolute inset-x-0 top-full z-50 mt-1 w-full min-w-0 rounded-xl border border-[var(--edge)] bg-[var(--surface)] p-2 text-[var(--ink)] shadow-2xl">
           <input
+            ref={searchInputRef}
             aria-label={t("searchField", { label: label.toLocaleLowerCase() })}
             value={query}
             onChange={(event) => {

@@ -322,14 +322,22 @@ describe("Form Validation Audit — Phase 1–5 Regression Suite", () => {
     expect(emptyOdometer.success).toBe(false);
   });
 
-  it("normalizes Oman mobile numbers, enforces >=1 ID doc, and attaches paired doc error paths in customerSchema", () => {
-    expect(normalizeMobile("91234567")).toBe("+96891234567");
-    expect(normalizeMobile("+968 9123 4567")).toBe("+96891234567");
-    expect(normalizeMobile("00968-9123-4567")).toBe("+96891234567");
+  it("validates digits-only 8-15 mobile numbers without spaces, enforces >=1 ID doc, and attaches paired doc error paths in customerSchema", () => {
+    expect(normalizeMobile("91234567")).toBe("91234567");
+    expect(normalizeMobile("971501234567")).toBe("971501234567");
 
     const parsed = customerSchema.safeParse(validCustomerPayload());
     expect(parsed.success).toBe(true);
-    if (parsed.success) expect(parsed.data.mobile).toBe("+96891234567");
+    if (parsed.success) expect(parsed.data.mobile).toBe("91234567");
+
+    const withSpace = customerSchema.safeParse({
+      ...validCustomerPayload(),
+      mobile: "9123 4567",
+    });
+    expect(withSpace.success).toBe(false);
+    if (!withSpace.success) {
+      expect(withSpace.error.issues[0]?.message).toBe("Mobile number cannot contain spaces.");
+    }
 
     const noIdDoc = customerSchema.safeParse({
       ...validCustomerPayload(),

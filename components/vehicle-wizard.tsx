@@ -6,7 +6,10 @@ import {
   updateVehicleAction,
   uploadVehicleImageAction,
 } from "@/app/[locale]/(protected)/fleet/actions";
+import { ButtonSpinner } from "@/components/button-spinner";
 import { FieldError, fieldErrorId } from "@/components/field-error";
+import { queueFlashToast, useToast } from "@/components/toast";
+import { parseOMR } from "@/features/finance/calculations";
 import { vehicleSchema } from "@/features/fleet/schemas";
 import { type FieldErrors, validateWithSchema } from "@/lib/action-state";
 import { translateStatus, translateValidation } from "@/lib/i18n-helpers";
@@ -103,9 +106,19 @@ const FIELD_PATTERNS: Record<string, string> = {
 const LATE_DEFAULTS: Record<string, string> = {
   lateGraceMinutes: "60",
   lateWindowHours: "4",
-  overdueFineBaisa: "5000",
+  overdueFineBaisa: "5.000",
 };
 const cls = "mt-2 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-black/20 px-3";
+
+function omrFieldToBaisaString(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  try {
+    return String(parseOMR(trimmed));
+  } catch {
+    return "INVALID_OMR";
+  }
+}
 
 function flattenVehicleFieldErrors(raw: FieldErrors | undefined): FieldErrors {
   const flat: FieldErrors = {};
@@ -164,7 +177,7 @@ export function VehicleWizard({
     gearbox: "AUTOMATIC",
     lateGraceMinutes: "60",
     lateWindowHours: "4",
-    overdueFineBaisa: "5000",
+    overdueFineBaisa: "5.000",
     ...initialData,
   });
   const [savedVehicleId, setSavedVehicleId] = useState(vehicleId);
@@ -175,6 +188,7 @@ export function VehicleWizard({
   } | null>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [pending, start] = useTransition();
+  const { show } = useToast();
   const todayIso = useMemo(() => omanTodayIso(), []);
   const { fieldErrors, formError, clearField, resetErrors, setErrors } = useFormValidation();
 
@@ -199,10 +213,10 @@ export function VehicleWizard({
 
   const buildPayload = () => {
     const prices = (period: string) => ({
-      listRentBaisa: (data[`${period}_listRentBaisa`] ?? "").trim(),
-      minimumRentBaisa: (data[`${period}_minimumRentBaisa`] ?? "").trim(),
+      listRentBaisa: omrFieldToBaisaString(data[`${period}_listRentBaisa`] ?? ""),
+      minimumRentBaisa: omrFieldToBaisaString(data[`${period}_minimumRentBaisa`] ?? ""),
       includedKm: (data[`${period}_includedKm`] ?? "").trim(),
-      excessKmChargeBaisa: (data[`${period}_excessKmChargeBaisa`] ?? "").trim(),
+      excessKmChargeBaisa: omrFieldToBaisaString(data[`${period}_excessKmChargeBaisa`] ?? ""),
     });
     return {
       ...data,
@@ -223,10 +237,10 @@ export function VehicleWizard({
       lastGearOilChangeKm: (data.lastGearOilChangeKm ?? "").trim(),
       engineServiceIntervalKm: (data.engineServiceIntervalKm ?? "").trim(),
       gearOilIntervalKm: (data.gearOilIntervalKm ?? "").trim(),
-      lateFeeBaisa: (data.lateFeeBaisa ?? "").trim(),
+      lateFeeBaisa: omrFieldToBaisaString(data.lateFeeBaisa ?? ""),
       lateGraceMinutes: fieldValue("lateGraceMinutes").trim(),
       lateWindowHours: fieldValue("lateWindowHours").trim(),
-      overdueFineBaisa: fieldValue("overdueFineBaisa").trim(),
+      overdueFineBaisa: omrFieldToBaisaString(fieldValue("overdueFineBaisa")),
       daily: prices("daily"),
       weekly: prices("weekly"),
       monthly: prices("monthly"),
@@ -314,10 +328,17 @@ export function VehicleWizard({
         <input
           id={name}
           name={name}
-          type={type === "number" ? "text" : type}
-          inputMode={type === "number" ? "numeric" : undefined}
-          pattern={type === "number" ? "[0-9,٠-٩]+" : FIELD_PATTERNS[name]}
-          maxLength={type === "number" ? 13 : MAX_LENGTHS[name]}
+          type={type === "number" || type === "omr" ? "text" : type}
+          inputMode={type === "omr" ? "decimal" : type === "number" ? "numeric" : undefined}
+          pattern={
+            type === "omr"
+              ? "[0-9]+(\\.[0-9]{1,3})?"
+              : type === "number"
+                ? "[0-9,٠-٩]+"
+                : FIELD_PATTERNS[name]
+          }
+          placeholder={type === "omr" ? "0.000" : undefined}
+          maxLength={type === "omr" ? 14 : type === "number" ? 13 : MAX_LENGTHS[name]}
           required={!OPTIONAL_FIELDS.has(name)}
           aria-invalid={Boolean(fieldErrors[name]) || undefined}
           aria-describedby={fieldErrors[name] ? fieldErrorId("veh", name) : undefined}
@@ -338,7 +359,8 @@ export function VehicleWizard({
       <h3>{translateStatus(tStatus, period)}</h3>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         {(["listRentBaisa", "minimumRentBaisa", "includedKm", "excessKmChargeBaisa"] as const).map(
-          (key) => input([`${period.toLowerCase()}_${key}`, key, "number"]),
+          (key) =>
+            input([`${period.toLowerCase()}_${key}`, key, key === "includedKm" ? "number" : "omr"]),
         )}
       </div>
     </div>
@@ -363,6 +385,7 @@ export function VehicleWizard({
         if (!result.ok || (!activeId && (!("id" in result) || !result.id))) {
           const flat = flattenVehicleFieldErrors(result.fieldErrors);
           setErrors(result.message, flat);
+          show(result.message, "error", `veh-err-${Date.now()}`);
           const firstField = Object.keys(flat)[0];
           if (firstField) setStep(stepForField(firstField));
           return;
@@ -378,11 +401,15 @@ export function VehicleWizard({
           const uploadResult = await uploadVehicleImageAction(resolvedId, formData);
           if (!uploadResult.ok) {
             setErrors(uploadResult.message);
+            show(uploadResult.message, "error", `veh-img-err-${Date.now()}`);
             return;
           }
         }
         if (onSuccess) onSuccess(result.message);
-        else window.location.assign(`/${locale}/fleet`);
+        else {
+          queueFlashToast(result.message, "success");
+          window.location.assign(`/${locale}/fleet`);
+        }
       } catch {
         setErrors("Invalid values.");
       }
@@ -536,10 +563,10 @@ export function VehicleWizard({
             {pricing("DAILY")}
             {pricing("WEEKLY")}
             {pricing("MONTHLY")}
-            {input(["lateFeeBaisa", "lateFeeBaisa", "number"])}
+            {input(["lateFeeBaisa", "lateFeeBaisa", "omr"])}
             {input(["lateGraceMinutes", "lateGraceMinutes", "number"])}
             {input(["lateWindowHours", "lateWindowHours", "number"])}
-            {input(["overdueFineBaisa", "overdueFineBaisa", "number"])}
+            {input(["overdueFineBaisa", "overdueFineBaisa", "omr"])}
             {input(["overrideReason", "overrideReason"])}
           </div>
         )}
@@ -569,15 +596,19 @@ export function VehicleWizard({
               key="wizard-submit"
               type="submit"
               disabled={pending || photoBusy}
-              className="min-h-11 w-full rounded-lg bg-[var(--accent)] px-4 font-semibold text-black disabled:opacity-60 min-[360px]:w-auto"
+              aria-busy={pending || undefined}
+              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-[var(--accent)] px-4 font-semibold text-black disabled:cursor-not-allowed disabled:opacity-60 min-[360px]:w-auto"
             >
-              {pending
-                ? savedVehicleId
-                  ? tCommon("updating")
-                  : tCommon("saving")
-                : savedVehicleId
-                  ? tWizard("updateVehicle")
-                  : tWizard("createVehicle")}
+              {pending && <ButtonSpinner />}
+              <span>
+                {pending
+                  ? savedVehicleId
+                    ? tCommon("updating")
+                    : tCommon("saving")
+                  : savedVehicleId
+                    ? tWizard("updateVehicle")
+                    : tWizard("createVehicle")}
+              </span>
             </button>
           )}
         </div>

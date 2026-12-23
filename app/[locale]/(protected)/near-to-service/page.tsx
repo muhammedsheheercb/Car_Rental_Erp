@@ -136,13 +136,13 @@ export default async function NearServicePage({
           defaultValue={q}
           placeholder={tExpiry("searchPlaceholder")}
           aria-label={tCommon("search")}
-          className="min-h-11 rounded-lg border border-[var(--edge)] bg-[var(--surface)] px-3 text-sm"
+          className="min-h-11 w-full min-w-0 rounded-lg border border-[var(--edge)] bg-[var(--surface)] px-3 text-sm"
         />
         <select
           name="branch"
           defaultValue={branchFilter}
           aria-label={tCommon("branch")}
-          className="min-h-11 rounded-lg border border-[var(--edge)] bg-[var(--surface)] px-3 text-sm"
+          className="min-h-11 w-full min-w-0 rounded-lg border border-[var(--edge)] bg-[var(--surface)] px-3 text-sm"
         >
           <option value="">{tCommon("allBranches")}</option>
           {branchOptions.map((b) => (

@@ -3,8 +3,10 @@ import { useTranslations } from "next-intl";
 import { useActionState, useEffect, useRef, useState } from "react";
 import type { z } from "zod";
 import { financeAction } from "@/app/[locale]/(protected)/finance/actions";
+import { ButtonSpinner } from "@/components/button-spinner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { FieldError, fieldErrorId } from "@/components/field-error";
+import { useActionToast } from "@/components/toast";
 import {
   correctionSchema,
   financePaymentSchema,
@@ -26,6 +28,14 @@ type FinanceBooking = {
   snapshot: Record<string, string | number | null>;
   from: string;
   to: string;
+  financialSummary?: {
+    totalOmr: string;
+    paidOmr: string;
+    balanceOmr: string;
+    balanceBaisa: number;
+    payableOmr: string;
+    payableBaisa: number;
+  };
 };
 
 type PreviousLegalFine = {
@@ -89,6 +99,7 @@ export function FinanceForm({
   const confirmedRef = useRef(false);
   const lastSuccessRef = useRef("");
   const [state, action, pending] = useActionState(financeAction, INITIAL_ACTION_STATE);
+  useActionToast(state);
   const [bookingId, setBookingId] = useState("");
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   const [lookupReg, setLookupReg] = useState("");
@@ -307,12 +318,77 @@ export function FinanceForm({
         </div>
       )}
       {booking && (
-        <div className="grid gap-2 text-sm sm:grid-cols-2">
-          {Object.entries(booking.snapshot).map(([k, v]) => (
-            <p key={k}>
-              {translateFieldLabel(tFields, k)}: {v ?? "—"}
-            </p>
-          ))}
+        <div className="space-y-3">
+          <div className="grid gap-2 text-sm sm:grid-cols-2">
+            {Object.entries(booking.snapshot).map(([k, v]) => (
+              <p key={k}>
+                {translateFieldLabel(tFields, k)}: {v ?? "—"}
+              </p>
+            ))}
+          </div>
+          {booking.financialSummary && (
+            <div className="rounded-xl border border-[var(--edge)] bg-[var(--raised)] p-3.5">
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div>
+                  <p className="text-xs font-medium text-[var(--muted)]">
+                    {tFinance("bookingTotalLabel")}
+                  </p>
+                  <p className="mt-0.5 text-sm font-semibold tabular-nums">
+                    {booking.financialSummary.totalOmr}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs font-medium text-[var(--muted)]">
+                    {tFinance("totalPaidLabel")}
+                  </p>
+                  <p className="mt-0.5 text-sm font-semibold tabular-nums">
+                    {booking.financialSummary.paidOmr}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs font-medium text-[var(--muted)]">
+                    {kind === "PAYBACK"
+                      ? tFinance("availableToPay")
+                      : tFinance("remainingBalanceLabel")}
+                  </p>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-2">
+                    <p className="text-base font-bold tabular-nums text-[var(--accent)]">
+                      {kind === "PAYBACK"
+                        ? booking.financialSummary.payableOmr
+                        : booking.financialSummary.balanceOmr}
+                    </p>
+                    {operation === "payment" &&
+                      (() => {
+                        const maxBaisa =
+                          kind === "PAYBACK"
+                            ? booking.financialSummary.payableBaisa
+                            : Math.max(0, booking.financialSummary.balanceBaisa);
+                        if (maxBaisa <= 0) {
+                          return (
+                            <span className="rounded-full border border-[var(--edge)] px-2 py-0.5 text-xs font-medium text-[var(--muted)]">
+                              {tFinance("noRemainingDue")}
+                            </span>
+                          );
+                        }
+                        const fillValue = (maxBaisa / 1000).toFixed(3);
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAmount(fillValue);
+                              clearField("amount");
+                            }}
+                            className="rounded-md border border-[var(--accent)]/50 bg-[var(--accent)]/12 px-2.5 py-0.5 text-xs font-semibold text-[var(--accent)] transition hover:bg-[var(--accent)]/20"
+                          >
+                            {tFinance("fillRemainingBalance")}
+                          </button>
+                        );
+                      })()}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
       {operation !== "delete" && (
@@ -511,9 +587,11 @@ export function FinanceForm({
         <button
           type="submit"
           disabled={pending || (!!bookings.length && !bookingId)}
-          className="rounded-lg bg-[var(--accent)] px-4 py-3 text-black disabled:opacity-50"
+          aria-busy={pending || undefined}
+          className="inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--accent)] px-4 py-3 font-semibold text-black disabled:cursor-not-allowed disabled:opacity-60"
         >
-          {pending ? tCommon("saving") : tCommon("save")}
+          {pending && <ButtonSpinner />}
+          <span>{pending ? tCommon("saving") : tCommon("save")}</span>
         </button>
       )}
     </form>

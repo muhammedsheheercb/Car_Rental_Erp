@@ -7,6 +7,8 @@ import { formatOmanDateTime } from "@/features/rentals/booking-calculations";
 const WEEKDAY_KEYS = ["su", "mo", "tu", "we", "th", "fr", "sa"] as const;
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
+const ALL_HOURS = Array.from({ length: 24 }, (_, h) => pad2(h));
+const ALL_MINUTES = Array.from({ length: 60 }, (_, m) => pad2(m));
 
 function parseParts(value: string) {
   const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value);
@@ -135,12 +137,6 @@ export function OmanDateTimePicker({
     }
     return cells;
   }, [viewYear, viewMonth]);
-
-  const minuteOptions = useMemo(() => {
-    const base = ["00", "15", "30", "45"];
-    if (!base.includes(minute)) return [...base, minute].sort();
-    return base;
-  }, [minute]);
 
   const stepMonth = (delta: number) => {
     const next = new Date(Date.UTC(viewYear, viewMonth + delta, 1));
@@ -300,7 +296,7 @@ export function OmanDateTimePicker({
                 onChange={(e) => handleTimeChange(e.target.value, minute)}
                 className="min-h-9 flex-1 rounded-lg border border-[var(--edge)] bg-[var(--surface)] px-2 text-xs"
               >
-                {Array.from({ length: 24 }, (_, h) => pad2(h)).map((h) => (
+                {ALL_HOURS.map((h) => (
                   <option
                     key={h}
                     value={h}
@@ -320,7 +316,7 @@ export function OmanDateTimePicker({
                 onChange={(e) => handleTimeChange(hour, e.target.value)}
                 className="min-h-9 flex-1 rounded-lg border border-[var(--edge)] bg-[var(--surface)] px-2 text-xs"
               >
-                {minuteOptions.map((m) => (
+                {ALL_MINUTES.map((m) => (
                   <option
                     key={m}
                     value={m}

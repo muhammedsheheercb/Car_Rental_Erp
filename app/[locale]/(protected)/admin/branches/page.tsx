@@ -2,7 +2,7 @@ import { desc, inArray, sql } from "drizzle-orm";
 import { getTranslations } from "next-intl/server";
 import { BranchActions } from "@/components/branch-actions";
 import { BranchCodePreview } from "@/components/branch-code-preview";
-import { TrimmedForm } from "@/components/trimmed-form";
+import { TrimmedForm, TrimmedSubmitButton } from "@/components/trimmed-form";
 import { db } from "@/db/client";
 import { branches } from "@/db/schema";
 import { requirePagePermission } from "@/lib/auth";
@@ -118,12 +118,9 @@ export default async function BranchesPage({ params }: { params: Promise<{ local
               className="mt-2 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-black/20 px-3"
             />
           </label>
-          <button
-            type="submit"
-            className="mt-6 min-h-11 w-full rounded-lg bg-[var(--accent)] font-semibold text-black"
-          >
+          <TrimmedSubmitButton className="mt-6 min-h-11 w-full rounded-lg bg-[var(--accent)] font-semibold text-black">
             {tAdmin("createBranch")}
-          </button>
+          </TrimmedSubmitButton>
         </TrimmedForm>
       )}
     </div>

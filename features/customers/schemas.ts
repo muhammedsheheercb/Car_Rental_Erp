@@ -38,12 +38,14 @@ export const customerSchema = z
       )
       .refine((value) => NAME_TEXT_REGEX.test(value), "Customer name contains invalid characters."),
     mobile: z
-      .string({ error: "Enter a valid Oman or international mobile number." })
-      .trim()
+      .string({ error: "Mobile number is required." })
       .transform(normalizeMobile)
+      .refine((v) => v.trim().length > 0, "Mobile number is required.")
+      .refine((v) => !/\s/.test(v), "Mobile number cannot contain spaces.")
+      .refine((v) => /^\d+$/.test(v), "Mobile number must contain digits only.")
       .refine(
-        (v) => /^(?:\+968 ?)?[279]\d{7}$|^\+[1-9]\d{7,14}$/.test(v),
-        "Enter a valid Oman or international mobile number.",
+        (v) => v.length >= 8 && v.length <= 15,
+        "Mobile number must be between 8 and 15 digits.",
       ),
     email: trimmed("Email address is required.")
       .max(254, "Email address is too long.")

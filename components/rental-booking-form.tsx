@@ -3,7 +3,11 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useActionState, useEffect, useMemo, useState } from "react";
 import { createReservationAction } from "@/app/[locale]/(protected)/rentals/actions";
+import { ButtonSpinner } from "@/components/button-spinner";
 import { FieldError, fieldErrorId } from "@/components/field-error";
+import { useActionToast } from "@/components/toast";
+import { parseOMR } from "@/features/finance/calculations";
+import { omrInput } from "@/features/invoices/calculations";
 import {
   calculateDurationFromReturn,
   calculateExpectedReturn,
@@ -12,6 +16,7 @@ import {
   parseOmanDateTime,
   periodsOverlap,
 } from "@/features/rentals/booking-calculations";
+import { formatOMR } from "@/features/rentals/calculations";
 import { reservationSchema } from "@/features/rentals/schemas";
 import { formDataToObject, INITIAL_ACTION_STATE } from "@/lib/action-state";
 import { translateStatus, translateValidation } from "@/lib/i18n-helpers";
@@ -118,6 +123,7 @@ export function RentalBookingForm({
   const [notes, setNotes] = useState("");
   const [minStartsAt, setMinStartsAt] = useState<string | undefined>(undefined);
   const [state, action, pending] = useActionState(createReservationAction, INITIAL_ACTION_STATE);
+  useActionToast(state);
   const { fieldErrors, formError, clearField, setErrors, validate } = useFormValidation(
     state.fieldErrors,
     state.error,
@@ -150,10 +156,20 @@ export function RentalBookingForm({
         );
       }),
   );
+  const parseOmrSafe = (raw: string) => {
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    try {
+      const baisa = parseOMR(trimmed);
+      return baisa <= MAX_MONEY_BAISA ? baisa : null;
+    } catch {
+      return null;
+    }
+  };
   const selectedAvailable = availableVehicles.some((vehicle) => vehicle.id === vehicleId);
-  const parsedRate = parseStrictIntegerValue(rate, 0, MAX_MONEY_BAISA);
-  const parsedDeposit = parseStrictIntegerValue(deposit, 0, MAX_MONEY_BAISA);
-  const parsedDownPayment = parseStrictIntegerValue(downPayment, 0, MAX_MONEY_BAISA);
+  const parsedRate = parseOmrSafe(rate);
+  const parsedDeposit = parseOmrSafe(deposit);
+  const parsedDownPayment = parseOmrSafe(downPayment);
   const parsedStartingKm = parseStrictIntegerValue(startingKm, 0, MAX_ODOMETER_KM);
   const parsedFreeKm = parseStrictIntegerValue(freeKm, 0, MAX_ODOMETER_KM);
   const total = parsedRate !== null && parsedDuration !== null ? parsedRate * parsedDuration : NaN;
@@ -164,7 +180,7 @@ export function RentalBookingForm({
     [prices, vehicleId, period],
   );
   const customer = customers.find((item) => item.id === customerId);
-  useEffect(() => setRate(String(price?.listRentBaisa ?? 0)), [price]);
+  useEffect(() => setRate(omrInput(price?.listRentBaisa ?? 0)), [price]);
   const vehicle = vehicles.find((item) => item.id === vehicleId);
   useEffect(() => {
     setStartingKm(String(vehicle?.currentOdometerKm ?? 0));
@@ -251,10 +267,11 @@ export function RentalBookingForm({
       return;
     }
   };
-  const cls = "min-h-11 min-w-0 w-full border border-[var(--edge)] bg-[var(--raised)] px-3";
+  const cls =
+    "min-h-11 min-w-0 w-full rounded-lg border border-[var(--edge)] bg-[var(--raised)] px-3";
   const showSummaryError = Boolean(formError && !Object.values(fieldErrors).includes(formError));
   return (
-    <section className="border border-[var(--edge)] bg-[var(--surface)] p-4 sm:p-6">
+    <section className="rounded-2xl border border-[var(--edge)] bg-[var(--surface)] p-4 sm:p-6">
       <h2 className="text-lg font-semibold">{tRentals("newBookingTitle")}</h2>
       <form
         noValidate
@@ -466,19 +483,25 @@ export function RentalBookingForm({
           />
         </label>
         {[
-          ["includedKm", tRentals("kmMaximum"), price?.includedKm],
-          ["excessKmChargeBaisa", tRentals("excessKmCharge"), price?.excessKmChargeBaisa],
-          ["lateFeeBaisa", tRentals("hourlyLateFee"), price?.lateFeeBaisa],
-        ].map(([name, label, value]) => (
+          ["includedKm", tRentals("kmMaximum"), price?.includedKm ?? 0, false],
+          [
+            "excessKmChargeBaisa",
+            tRentals("excessKmCharge"),
+            price?.excessKmChargeBaisa ?? 0,
+            true,
+          ],
+          ["lateFeeBaisa", tRentals("hourlyLateFee"), price?.lateFeeBaisa ?? 0, true],
+        ].map(([name, label, value, isOmr]) => (
           <label key={String(name)} className="grid min-w-0 gap-1 text-sm">
             {label}
+            {isOmr && <input type="hidden" name={String(name)} value={Number(value)} />}
             <input
               required
-              name={String(name)}
+              name={isOmr ? undefined : String(name)}
               type="text"
-              inputMode="numeric"
+              inputMode={isOmr ? "decimal" : "numeric"}
               readOnly
-              value={value ?? 0}
+              value={isOmr ? omrInput(Number(value)) : Number(value)}
               className={cls}
             />
           </label>
@@ -492,14 +515,26 @@ export function RentalBookingForm({
               setStartingKm,
               parsedStartingKm === null ||
                 (vehicle ? parsedStartingKm < vehicle.currentOdometerKm : false),
+              false,
+              null,
             ],
-            ["freeKm", tRentals("additionalFreeKm"), freeKm, setFreeKm, parsedFreeKm === null],
+            [
+              "freeKm",
+              tRentals("additionalFreeKm"),
+              freeKm,
+              setFreeKm,
+              parsedFreeKm === null,
+              false,
+              null,
+            ],
             [
               "depositBaisa",
               tRentals("securityDeposit"),
               deposit,
               setDeposit,
               parsedDeposit === null,
+              true,
+              parsedDeposit,
             ],
             [
               "downPaymentBaisa",
@@ -508,18 +543,28 @@ export function RentalBookingForm({
               setDownPayment,
               parsedDownPayment === null ||
                 (Number.isFinite(maximumPayment) && parsedDownPayment > maximumPayment),
+              true,
+              parsedDownPayment,
             ],
           ] as const
-        ).map(([name, label, value, setValue, invalid]) => (
+        ).map(([name, label, value, setValue, invalid, isOmr, baisaVal]) => (
           <label key={name} className="grid min-w-0 gap-1 text-sm">
             {label}
+            {isOmr && (
+              <input
+                type="hidden"
+                name={name}
+                value={baisaVal !== null ? String(baisaVal) : value}
+              />
+            )}
             <input
               required
-              name={name}
+              name={isOmr ? undefined : name}
               type="text"
-              inputMode="numeric"
-              pattern="[0-9]+"
-              maxLength={10}
+              inputMode={isOmr ? "decimal" : "numeric"}
+              pattern={isOmr ? "[0-9]+(\\.[0-9]{1,3})?" : "[0-9]+"}
+              placeholder={isOmr ? "0.000" : undefined}
+              maxLength={isOmr ? 14 : 10}
               aria-invalid={Boolean(fieldErrors[name]) || invalid}
               aria-describedby={fieldErrors[name] ? fieldErrorId("booking", name) : undefined}
               value={value}
@@ -535,12 +580,17 @@ export function RentalBookingForm({
         <label className="grid min-w-0 gap-1 text-sm">
           {tRentals("rentAmountPer", { period: translateStatus(tStatus, period) })}
           <input
-            required
+            type="hidden"
             name="dailyRateBaisa"
+            value={parsedRate !== null ? String(parsedRate) : rate}
+          />
+          <input
+            required
             type="text"
-            inputMode="numeric"
-            pattern="[0-9]+"
-            maxLength={10}
+            inputMode="decimal"
+            pattern="[0-9]+(\.[0-9]{1,3})?"
+            placeholder="0.000"
+            maxLength={14}
             aria-invalid={
               Boolean(fieldErrors.dailyRateBaisa) ||
               parsedRate === null ||
@@ -598,9 +648,10 @@ export function RentalBookingForm({
             : parsedFreeKm !== null
               ? calculateIncludedKm(price?.includedKm ?? 0, parsedFreeKm)
               : "—"}{" "}
-          · {tCommon("total")}: {Number.isFinite(total) ? total : "—"} {tCommon("baisa")} ·{" "}
-          {tRentals("downPayment")}: {Number.isFinite(maximumPayment) ? maximumPayment : "—"}{" "}
-          {tCommon("baisa")} · {tCommon("omanTimeFull")}
+          · {tCommon("total")}: {Number.isFinite(total) ? formatOMR(total) : "—"} ·{" "}
+          {tRentals("downPayment")}:{" "}
+          {Number.isFinite(maximumPayment) ? formatOMR(maximumPayment) : "—"} ·{" "}
+          {tCommon("omanTimeFull")}
         </p>
         {vehicleId && !selectedAvailable && (
           <p role="alert" className="text-sm text-red-400">
@@ -619,7 +670,7 @@ export function RentalBookingForm({
         )}
         {price && (
           <p className="text-sm text-[var(--muted)]">
-            {tRentals("lowestPermittedRate", { rate: price.minimumRentBaisa })}
+            {tRentals("lowestPermittedRate", { rate: omrInput(price.minimumRentBaisa) })}
             {canOverridePrice ? ` ${tRentals("overrideAudited")}` : ""}
           </p>
         )}
@@ -657,9 +708,11 @@ export function RentalBookingForm({
               Boolean(customer?.blacklistReason) ||
               (Boolean(vehicleId) && (!selectedAvailable || !price))
             }
-            className="min-h-11 w-full bg-[var(--accent)] px-4 font-semibold text-black disabled:opacity-50"
+            aria-busy={pending || undefined}
+            className="inline-flex min-h-11 w-full items-center justify-center gap-2 bg-[var(--accent)] px-4 font-semibold text-black disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {pending ? tRentals("savingReservation") : tRentals("createReservation")}
+            {pending && <ButtonSpinner />}
+            <span>{pending ? tRentals("savingReservation") : tRentals("createReservation")}</span>
           </button>
         </div>
       </form>

@@ -3,8 +3,10 @@ import { useTranslations } from "next-intl";
 import { useActionState, useEffect, useRef, useState } from "react";
 import type { z } from "zod";
 import { rentalLifecycleAction } from "@/app/[locale]/(protected)/rentals/lifecycle-actions";
+import { ButtonSpinner } from "@/components/button-spinner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { FieldError, fieldErrorId } from "@/components/field-error";
+import { useActionToast } from "@/components/toast";
 import type { RentalPeriod } from "@/features/rentals/booking-calculations";
 import {
   calculateExpectedReturn,
@@ -63,6 +65,7 @@ function ActionForm<TSchema extends z.ZodType>({
   const confirmedRef = useRef(false);
   const lastSuccessRef = useRef("");
   const [state, action, pending] = useActionState(rentalLifecycleAction, INITIAL_ACTION_STATE);
+  useActionToast(state);
   const { fieldErrors, formError, clearField, resetErrors, setErrors, validate } =
     useFormValidation(state.fieldErrors, state.error);
 
@@ -148,10 +151,12 @@ function ActionForm<TSchema extends z.ZodType>({
       ) : (
         <button
           disabled={pending || blocked}
-          className="min-h-11 rounded bg-[var(--accent)] px-4 text-black disabled:opacity-50"
+          aria-busy={pending || undefined}
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded bg-[var(--accent)] px-4 font-semibold text-black disabled:cursor-not-allowed disabled:opacity-60"
           type="submit"
         >
-          {pending ? tCommon("saving") : title}
+          {pending && <ButtonSpinner />}
+          <span>{pending ? tCommon("saving") : title}</span>
         </button>
       )}
       {showSummaryError && (

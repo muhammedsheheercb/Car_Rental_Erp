@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { type ReactNode, useEffect, useState } from "react";
+import { Breadcrumbs } from "./breadcrumbs";
 import { LanguageSwitcher } from "./language-switcher";
 import { LogoutButton } from "./logout-button";
 import { OperationalFilters } from "./operational-filters";
@@ -152,26 +153,34 @@ export function CollapsibleAppShell({
       data-sidebar-collapsed={collapsed ? "true" : "false"}
       className="min-h-screen min-w-0 bg-[var(--canvas)] text-[var(--ink)] lg:flex"
     >
-      {/* Desktop Split Obsidian & Gold Concierge Rail (collapsible) */}
+      {/* Desktop Executive Navy & Gold Sidebar (collapsible) */}
       {!collapsed && (
         <aside
           id="concierge-sidebar"
           data-app-ui
           data-concierge-rail
           data-dark-surface
-          className="hidden shrink-0 border-e border-white/10 bg-gradient-to-b from-[#0D0C0B] via-[#100F0D] to-[#141210] text-[#F6F3EC] lg:sticky lg:top-0 lg:flex lg:h-dvh lg:w-[280px] lg:flex-col xl:w-[292px] print:hidden"
+          className="hidden shrink-0 border-e border-white/10 bg-gradient-to-b from-[#0F1C2E] via-[#13243B] to-[#0D1828] text-[#F8FAFC] shadow-[4px_0_24px_rgba(15,28,46,0.16)] lg:sticky lg:top-0 lg:flex lg:h-dvh lg:w-[276px] lg:flex-col xl:w-[288px] print:hidden"
         >
           <div className="flex flex-1 flex-col gap-5 overflow-y-auto px-4 py-5 xl:px-5 xl:py-6">
             {/* Brand Crest, Language Pill & Collapse Button */}
             <div className="flex items-center justify-between gap-2">
               <Link
-                href={`/${locale}/dashboard` as never}
-                className="shrink-0 text-[14px] font-bold tracking-[0.16em] text-[#F6F3EC] xl:text-[15px] xl:tracking-[0.2em]"
+                href={`/${locale}` as never}
+                className="flex shrink-0 items-center gap-2.5 text-[14px] font-bold tracking-[0.14em] text-[#FFFFFF] xl:text-[15px] xl:tracking-[0.16em]"
               >
-                MUSCAT <span className="text-[#CFA968]">CARS</span>
+                <span
+                  aria-hidden="true"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#D8B467]/50 bg-[#183953] text-xs font-extrabold tracking-normal text-[#F0D394] shadow-sm"
+                >
+                  MC
+                </span>
+                <span>
+                  MUSCAT <span className="text-[#E0BD72]">CARS</span>
+                </span>
               </Link>
               <div className="flex shrink-0 items-center gap-1.5">
-                <LanguageSwitcher className="rounded-full border border-[#CFA968]/40 px-2.5 py-1 text-[11px] font-medium text-[#CFA968] transition-colors hover:bg-[#CFA968]/15" />
+                <LanguageSwitcher className="rounded-lg border border-[#D8B467]/40 bg-white/[0.04] px-2.5 py-1 text-[11px] font-semibold text-[#F0D394] transition-colors hover:bg-[#D8B467]/20" />
                 <button
                   type="button"
                   onClick={() => setSidebarCollapsed(true)}
@@ -179,7 +188,7 @@ export function CollapsibleAppShell({
                   aria-controls="concierge-sidebar"
                   aria-label={t("hideSidebar")}
                   title={t("hideSidebar")}
-                  className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-white/[0.04] text-[#D7D1C7] transition-colors hover:border-[#CFA968]/50 hover:bg-[#CFA968]/15 hover:text-[#CFA968]"
+                  className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-white/15 bg-white/[0.05] text-[#CBD5E1] transition-colors hover:border-[#D8B467]/50 hover:bg-[#D8B467]/15 hover:text-[#F0D394]"
                 >
                   <SidebarToggleIcon collapsed={false} />
                 </button>
@@ -190,7 +199,7 @@ export function CollapsibleAppShell({
           </div>
 
           {/* Bottom Identity & Quick Controls */}
-          <div className="border-t border-white/10 px-4 py-3.5 xl:px-5">
+          <div className="border-t border-white/10 bg-[#0B1523]/70 px-4 py-3.5 xl:px-5">
             <div className="flex items-center justify-between gap-2">
               {sidebarIdentity}
               <div className="flex shrink-0 items-center gap-1">
@@ -202,7 +211,7 @@ export function CollapsibleAppShell({
         </aside>
       )}
 
-      {/* Mobile & Tablet Slide-Out Obsidian Sidebar Drawer (< 1024px) */}
+      {/* Mobile & Tablet Slide-Out Executive Navy Drawer (< 1024px) */}
       {mobileOpen && (
         <div
           data-app-ui
@@ -215,22 +224,30 @@ export function CollapsibleAppShell({
             id="mobile-concierge-drawer"
             data-concierge-rail
             data-dark-surface
-            className="relative z-10 flex h-dvh w-[min(86vw,310px)] flex-col border-e border-white/10 bg-gradient-to-b from-[#0D0C0B] via-[#100F0D] to-[#141210] text-[#F6F3EC] shadow-2xl"
+            className="relative z-10 flex h-dvh w-[min(86vw,320px)] flex-col border-e border-white/12 bg-gradient-to-b from-[#0F1C2E] via-[#13243B] to-[#0D1828] text-[#F8FAFC] shadow-2xl"
           >
-            <div className="flex items-center justify-between gap-2 border-b border-white/10 px-4 py-4">
+            <div className="flex items-center justify-between gap-2 border-b border-white/10 bg-[#0B1523]/60 px-4 py-4">
               <Link
-                href={`/${locale}/dashboard` as never}
+                href={`/${locale}` as never}
                 onClick={() => setMobileOpen(false)}
-                className="shrink-0 text-sm font-bold tracking-[0.18em] text-[#F6F3EC]"
+                className="flex shrink-0 items-center gap-2.5 text-sm font-bold tracking-[0.14em] text-[#FFFFFF]"
               >
-                MUSCAT <span className="text-[#CFA968]">CARS</span>
+                <span
+                  aria-hidden="true"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#D8B467]/50 bg-[#183953] text-xs font-extrabold tracking-normal text-[#F0D394]"
+                >
+                  MC
+                </span>
+                <span>
+                  MUSCAT <span className="text-[#E0BD72]">CARS</span>
+                </span>
               </Link>
               <button
                 type="button"
                 onClick={() => setMobileOpen(false)}
                 aria-label={t("hideSidebar")}
                 title={t("hideSidebar")}
-                className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-white/[0.05] text-[#D7D1C7] transition-colors hover:border-[#CFA968]/50 hover:bg-[#CFA968]/15 hover:text-[#CFA968]"
+                className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-white/15 bg-white/[0.06] text-[#E2E8F0] transition-colors hover:border-[#D8B467]/50 hover:bg-[#D8B467]/15 hover:text-[#F0D394]"
               >
                 <CloseIcon />
               </button>
@@ -240,10 +257,10 @@ export function CollapsibleAppShell({
               {sidebarBody}
             </div>
 
-            <div className="border-t border-white/10 px-4 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))]">
+            <div className="border-t border-white/10 bg-[#0B1523]/70 px-4 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))]">
               <div className="flex items-center justify-between gap-2">
                 {sidebarIdentity}
-                <LanguageSwitcher className="shrink-0 rounded-full border border-[#CFA968]/40 px-2.5 py-1 text-xs font-medium text-[#CFA968] transition-colors hover:bg-[#CFA968]/15" />
+                <LanguageSwitcher className="shrink-0 rounded-lg border border-[#D8B467]/40 bg-white/[0.05] px-2.5 py-1.5 text-xs font-semibold text-[#F0D394] transition-colors hover:bg-[#D8B467]/20" />
               </div>
             </div>
           </aside>
@@ -253,18 +270,18 @@ export function CollapsibleAppShell({
             tabIndex={-1}
             aria-label={t("hideSidebar")}
             onClick={() => setMobileOpen(false)}
-            className="flex-1 bg-black/65 backdrop-blur-[2px]"
+            className="flex-1 bg-[#070E18]/70 backdrop-blur-[2px]"
           />
         </div>
       )}
 
-      {/* Right Column: Mobile/Tablet Header, Collapsed Desktop Top Bar, and Warm Ivory Canvas */}
+      {/* Right Column: Mobile/Tablet Header, Collapsed Desktop Top Bar, and Main Canvas */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Mobile & Tablet Obsidian Header (< 1024px) */}
+        {/* Mobile & Tablet Executive Navy Header (< 1024px) */}
         <header
           data-app-ui
           data-dark-surface
-          className="sticky top-0 z-30 flex min-h-16 items-center justify-between gap-2 border-b border-white/10 bg-[#0D0C0B]/95 px-3 text-[#F6F3EC] backdrop-blur sm:px-4 lg:hidden print:hidden"
+          className="sticky top-0 z-30 flex min-h-15 items-center justify-between gap-2 border-b border-white/10 bg-[#0F1C2E]/96 px-3 text-[#F8FAFC] shadow-[0_2px_12px_rgba(15,28,46,0.18)] backdrop-blur sm:px-4 lg:hidden print:hidden"
         >
           <div className="flex min-w-0 items-center gap-2.5">
             <button
@@ -274,30 +291,38 @@ export function CollapsibleAppShell({
               aria-controls="mobile-concierge-drawer"
               aria-label={t("showSidebar")}
               title={t("showSidebar")}
-              className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-white/[0.05] text-[#F6F3EC] transition-colors hover:border-[#CFA968]/60 hover:bg-[#CFA968]/15 hover:text-[#CFA968]"
+              className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-white/15 bg-white/[0.06] text-[#F8FAFC] transition-colors hover:border-[#D8B467]/60 hover:bg-[#D8B467]/15 hover:text-[#F0D394]"
             >
               <HamburgerIcon />
             </button>
             <Link
-              href={`/${locale}/dashboard` as never}
-              className="truncate text-xs font-bold tracking-[0.14em] text-[#F6F3EC] sm:text-sm sm:tracking-[0.18em]"
+              href={`/${locale}` as never}
+              className="flex min-w-0 items-center gap-2 truncate text-xs font-bold tracking-[0.12em] text-[#FFFFFF] sm:text-sm sm:tracking-[0.16em]"
             >
-              MUSCAT <span className="text-[#CFA968]">CARS</span>
+              <span
+                aria-hidden="true"
+                className="hidden h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[#D8B467]/50 bg-[#183953] text-[10px] font-extrabold tracking-normal text-[#F0D394] min-[380px]:inline-flex"
+              >
+                MC
+              </span>
+              <span className="truncate">
+                MUSCAT <span className="text-[#E0BD72]">CARS</span>
+              </span>
             </Link>
           </div>
-          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+          <div className="flex shrink-0 items-center gap-1.5">
             <OperationalFilters direction="down" />
-            <LanguageSwitcher className="rounded-full border border-[#CFA968]/40 px-2.5 py-1 text-xs font-medium text-[#CFA968] transition-colors hover:bg-[#CFA968]/15" />
+            <LanguageSwitcher className="rounded-lg border border-[#D8B467]/40 bg-white/[0.05] px-2.5 py-1.5 text-xs font-semibold text-[#F0D394] transition-colors hover:bg-[#D8B467]/20" />
             <LogoutButton />
           </div>
         </header>
 
-        {/* Slim Warm Ivory Desktop Bar — shown ONLY when desktop left sidebar is hidden */}
+        {/* Slim Crisp Desktop Bar — shown ONLY when desktop left sidebar is hidden */}
         {collapsed && (
           <header
             data-app-ui
             data-collapsed-topbar
-            className="sticky top-0 z-20 hidden h-14 items-center justify-between gap-4 border-b border-[#E5E0D6] bg-[#F4F1EA]/95 px-6 backdrop-blur lg:flex lg:px-10 print:hidden"
+            className="sticky top-0 z-20 hidden h-14 items-center justify-between gap-4 border-b border-[#DDE3EC] bg-white/95 px-6 backdrop-blur lg:flex lg:px-10 print:hidden"
           >
             <div className="flex min-w-0 items-center gap-3.5">
               <button
@@ -307,23 +332,23 @@ export function CollapsibleAppShell({
                 aria-controls="concierge-sidebar"
                 aria-label={t("showSidebar")}
                 title={t("showSidebar")}
-                className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-full border border-[#E5E0D6] bg-white px-3.5 text-xs font-semibold text-[#161513] shadow-[0_1px_2px_rgba(22,21,19,0.04)] transition-colors hover:border-[#CFA968] hover:text-[#8A6830]"
+                className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-lg border border-[#D8DEE8] bg-white px-3.5 text-xs font-semibold text-[#0F172A] shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors hover:border-[#C89B4B] hover:text-[#8A6420]"
               >
                 <SidebarToggleIcon collapsed={true} />
                 <span>{t("menu")}</span>
               </button>
-              <span aria-hidden="true" className="h-4 w-px bg-[#DDD7CC]" />
+              <span aria-hidden="true" className="h-4 w-px bg-[#DDE3EC]" />
               <Link
-                href={`/${locale}/dashboard` as never}
-                className="shrink-0 text-[13px] font-bold tracking-[0.18em] text-[#161513]"
+                href={`/${locale}` as never}
+                className="shrink-0 text-[13px] font-bold tracking-[0.18em] text-[#0F172A]"
               >
-                MUSCAT <span className="text-[#8A6830]">CARS</span>
+                MUSCAT <span className="text-[#8A6420]">CARS</span>
               </Link>
             </div>
 
             <div className="flex shrink-0 items-center gap-2">
               <OperationalFilters direction="down" />
-              <LanguageSwitcher className="inline-flex h-9 items-center rounded-full border border-[#E5E0D6] bg-white px-3 text-xs font-semibold text-[#161513] transition-colors hover:border-[#CFA968] hover:text-[#8A6830]" />
+              <LanguageSwitcher className="inline-flex h-9 items-center rounded-lg border border-[#D8DEE8] bg-white px-3 text-xs font-semibold text-[#0F172A] transition-colors hover:border-[#C89B4B] hover:text-[#8A6420]" />
               <LogoutButton />
             </div>
           </header>
@@ -337,6 +362,28 @@ export function CollapsibleAppShell({
           }`}
         >
           <div className={`mx-auto min-w-0 ${collapsed ? "max-w-[1440px]" : "max-w-[1380px]"}`}>
+            <header
+              data-global-print-header
+              className="mb-4 hidden items-center justify-between border-b-2 border-[#183953] pb-3 print:flex"
+            >
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#183953] bg-[#eef3f8] text-sm font-extrabold text-[#183953]">
+                  MC
+                </div>
+                <div>
+                  <p className="text-lg font-extrabold tracking-wide text-[#183953]">
+                    MUSCAT <span className="text-[#947026]">CARS</span>
+                  </p>
+                  <p className="text-xs font-semibold text-[#475569]" dir="rtl">
+                    مسقط لتأجير السيارات · سلطنة عُمان
+                  </p>
+                </div>
+              </div>
+              <p className="text-xs font-semibold text-[#334155]">
+                Muscat Cars Rent A Car · Sultanate of Oman (OMR)
+              </p>
+            </header>
+            <Breadcrumbs locale={locale} />
             {children}
           </div>
         </main>

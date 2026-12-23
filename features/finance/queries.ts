@@ -3,7 +3,17 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db/client";
 import { branches, customers, rentals, users, vehicles } from "@/db/schema";
 import { formatOmanDateTime } from "@/features/rentals/booking-calculations";
+import { formatOMR } from "@/features/rentals/calculations";
 import type { Identity } from "@/lib/auth";
+
+export type BookingFinancialSummary = {
+  totalOmr: string;
+  paidOmr: string;
+  balanceOmr: string;
+  balanceBaisa: number;
+  payableOmr: string;
+  payableBaisa: number;
+};
 export async function bookingRows(
   actor: Identity,
   filter?: {
@@ -36,7 +46,10 @@ export async function bookingRows(
       ),
     );
 }
-export function bookingOption(row: Awaited<ReturnType<typeof bookingRows>>[number]) {
+export function bookingOption(
+  row: Awaited<ReturnType<typeof bookingRows>>[number],
+  summary?: { balance: number; netCollectedBaisa: number; payableBaisa: number },
+) {
   const { rental: r, customer: c, vehicle: v } = row;
   const now = new Date();
   const cappedActiveTo =
@@ -46,6 +59,16 @@ export function bookingOption(row: Awaited<ReturnType<typeof bookingRows>>[numbe
         )
       : r.expectedReturnAt;
   const effectiveTo = r.actualReturnAt ?? cappedActiveTo;
+  const financialSummary: BookingFinancialSummary | undefined = summary
+    ? {
+        totalOmr: formatOMR(r.totalBaisa),
+        paidOmr: formatOMR(summary.netCollectedBaisa),
+        balanceOmr: formatOMR(summary.balance),
+        balanceBaisa: summary.balance,
+        payableOmr: formatOMR(summary.payableBaisa),
+        payableBaisa: summary.payableBaisa,
+      }
+    : undefined;
   return {
     id: r.id,
     name: `${r.agreementNumber} · ${c.name} · ${v.vehicleNumber} · ${v.registrationNumber}`,
@@ -53,6 +76,7 @@ export function bookingOption(row: Awaited<ReturnType<typeof bookingRows>>[numbe
     registration: v.registrationNumber,
     from: formatOmanDateTime(r.startsAt),
     to: formatOmanDateTime(effectiveTo),
+    financialSummary,
     snapshot: {
       "Booking Number": r.agreementNumber,
       "Out Date / Time (Oman)": formatOmanDateTime(r.startsAt),

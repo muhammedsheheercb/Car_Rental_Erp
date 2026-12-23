@@ -78,9 +78,13 @@ export function OperationsBoard({
       )}
       {shown.map((row) => {
         const rawLate = row.expectedReturnAt
-          ? formatLateDuration(new Date(row.expectedReturnAt), now)
+          ? formatLateDuration(new Date(row.expectedReturnAt), now, "en")
           : "—";
-        const displayLate = rawLate === "On time" ? translateStatus(tStatus, "On time") : rawLate;
+        const displayLate = row.expectedReturnAt
+          ? rawLate === "On time"
+            ? translateStatus(tStatus, "On time")
+            : formatLateDuration(new Date(row.expectedReturnAt), now, locale)
+          : "—";
         const details: {
           key: string;
           label: string;

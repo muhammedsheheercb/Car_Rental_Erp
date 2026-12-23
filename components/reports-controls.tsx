@@ -205,13 +205,13 @@ export function ReportsControls({
               {tReports("selectReportHeading")}
             </h2>
           </div>
-          <label className="flex items-center gap-2 text-xs text-[var(--muted)]">
+          <label className="flex min-w-0 items-center gap-2 text-xs text-[var(--muted)]">
             <span className="shrink-0">{tReports("jumpTo")}</span>
             <select
               aria-label={tReports("selectReportHeading")}
               value={definition.slug}
               onChange={(e) => selectReport(e.target.value as ReportSlug)}
-              className="min-h-10 rounded-lg border border-[var(--edge)] bg-[var(--raised)] px-3 text-sm text-[var(--ink)]"
+              className="min-h-10 w-full min-w-0 rounded-lg border border-[var(--edge)] bg-[var(--raised)] px-3 text-sm text-[var(--ink)]"
             >
               {REPORT_LIST.map((r) => (
                 <option key={r.slug} value={r.slug}>
