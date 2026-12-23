@@ -186,7 +186,7 @@ export function OmanDateTimePicker({
   return (
     <div ref={wrapperRef} className="relative grid min-w-0 gap-1 text-sm">
       <label htmlFor={id}>{label}</label>
-      <div className="relative">
+      <div className="relative w-full">
         <input
           id={id}
           name={name}
@@ -200,7 +200,7 @@ export function OmanDateTimePicker({
           aria-describedby={ariaDescribedBy}
           value={value}
           onChange={(event) => onChange(event.target.value)}
-          className="calendar-input min-h-11 min-w-0 w-full border border-[var(--edge)] bg-[var(--raised)] px-3 pe-12"
+          className="calendar-input min-h-11 min-w-0 w-full rounded-lg border border-[var(--edge)] bg-white px-3 pe-11"
         />
         <button
           type="button"
@@ -208,15 +208,17 @@ export function OmanDateTimePicker({
           aria-label={tCommon("openCalendarFor", { label })}
           aria-expanded={open}
           onClick={() => setOpen((prev) => !prev)}
-          className="absolute inset-y-0 end-0 grid w-11 place-items-center text-[var(--ink)] hover:text-[var(--accent-ink)] focus-visible:text-[var(--accent-ink)] disabled:opacity-45"
+          className="absolute inset-y-0 end-0 flex w-10 items-center justify-center rounded-e-lg text-[#475569] transition hover:text-[var(--accent-ink)] focus-visible:text-[var(--accent-ink)] disabled:opacity-45"
         >
           <svg
             aria-hidden="true"
             viewBox="0 0 24 24"
-            className="h-5 w-5 fill-none stroke-current"
-            strokeWidth="2"
+            className="h-[18px] w-[18px] fill-none stroke-current"
+            strokeWidth="1.85"
+            strokeLinecap="round"
+            strokeLinejoin="round"
           >
-            <rect x="3.5" y="5" width="17" height="15.5" rx="2" />
+            <rect x="3.5" y="5" width="17" height="15.5" rx="2.5" />
             <path d="M7.5 3v4M16.5 3v4M3.5 9.5h17" />
           </svg>
         </button>
@@ -226,7 +228,7 @@ export function OmanDateTimePicker({
         <div
           role="dialog"
           aria-label={tCommon("openCalendarFor", { label })}
-          className="absolute end-0 top-full z-50 mt-1.5 w-[min(19.5rem,calc(100vw-2rem))] rounded-xl border border-[var(--edge)] bg-[var(--raised)] p-3 shadow-2xl"
+          className="absolute inset-x-0 top-full z-50 mt-2 w-full min-w-[17rem] max-w-[min(20rem,calc(100vw-2rem))] rounded-2xl border border-[#DDE3EC] bg-white p-3.5 shadow-2xl sm:inset-x-auto sm:end-0 sm:w-[19.5rem]"
         >
           <div className="flex items-center justify-between gap-2 pb-2">
             <button

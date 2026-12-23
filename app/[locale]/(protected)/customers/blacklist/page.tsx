@@ -131,15 +131,7 @@ export default async function BlacklistPage({
       />
 
       <div className="mt-4 max-w-full overflow-x-auto rounded-2xl border border-[var(--edge)] [overscroll-behavior-inline:contain]">
-        <table className="min-w-[64rem] w-full table-fixed text-start text-sm">
-          <colgroup>
-            <col className="w-[19%]" />
-            <col className="w-[27%]" />
-            <col className="w-[14%]" />
-            <col className="w-[14%]" />
-            <col className="w-[10%]" />
-            <col className="w-[16%]" />
-          </colgroup>
+        <table className="min-w-[60rem] w-full text-start text-sm">
           <thead className="bg-[var(--raised)] text-[var(--muted)]">
             <tr>
               <th className="px-4 py-3 text-start text-xs font-medium uppercase tracking-wide">
@@ -157,7 +149,7 @@ export default async function BlacklistPage({
               <th className="px-4 py-3 text-center text-xs font-medium uppercase tracking-wide">
                 {tCommon("status")}
               </th>
-              <th className="px-4 py-3 text-center text-xs font-medium uppercase tracking-wide">
+              <th className="px-4 py-3 text-start text-xs font-medium uppercase tracking-wide">
                 {tCommon("actions")}
               </th>
             </tr>

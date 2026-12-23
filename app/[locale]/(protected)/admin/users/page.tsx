@@ -208,15 +208,7 @@ export default async function UsersPage({
         <p className="mt-3 text-sm text-[var(--muted)]">{tAdmin("usersCount", { count: total })}</p>
 
         <div className="mt-3 max-w-full overflow-x-auto rounded-2xl border border-[var(--edge)] [overscroll-behavior-inline:contain]">
-          <table className="min-w-[54rem] w-full table-fixed text-start text-sm">
-            <colgroup>
-              <col className="w-[24%]" />
-              <col className="w-[14%]" />
-              <col className="w-[24%]" />
-              <col className="w-[12%]" />
-              <col className="w-[11%]" />
-              <col className="w-[15%]" />
-            </colgroup>
+          <table className="min-w-[54rem] w-full text-start text-sm">
             <thead className="bg-[var(--raised)] text-[var(--muted)]">
               <tr>
                 <th
@@ -251,7 +243,7 @@ export default async function UsersPage({
                 </th>
                 <th
                   scope="col"
-                  className="px-2 py-3 text-center text-xs font-medium uppercase tracking-wide"
+                  className="px-4 py-3 text-start text-xs font-medium uppercase tracking-wide"
                 >
                   {tCommon("actions")}
                 </th>

@@ -108,7 +108,7 @@ export function UserActions({
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-center gap-1">
+      <div className="flex min-w-max flex-nowrap items-center justify-start gap-2 whitespace-nowrap">
         {canEdit && (
           <button
             type="button"
@@ -116,7 +116,7 @@ export function UserActions({
               resetErrors();
               setEditing(true);
             }}
-            className="min-h-10 rounded-lg px-2 text-sm font-medium text-[var(--accent)]"
+            className="inline-flex h-9 items-center rounded-lg border border-[#D8B467]/55 bg-[#FDF9F0] px-3 text-xs font-semibold text-[#7A5922] transition hover:border-[#B88A3B] hover:bg-[#F7EEDB]"
           >
             {tCommon("edit")}
           </button>
@@ -133,7 +133,7 @@ export function UserActions({
               <button
                 type="button"
                 disabled={toggling}
-                className="min-h-10 rounded-lg px-2 text-sm text-red-300 disabled:opacity-60"
+                className="inline-flex h-9 items-center rounded-lg border border-red-200 bg-red-50 px-3 text-xs font-semibold text-red-700 transition hover:border-red-300 hover:bg-red-100 disabled:opacity-50"
               >
                 {tCommon("deactivate")}
               </button>
@@ -152,7 +152,7 @@ export function UserActions({
               <button
                 type="button"
                 disabled={toggling}
-                className="min-h-10 rounded-lg border border-[var(--edge)] px-2 text-sm text-[var(--accent)] disabled:opacity-60"
+                className="inline-flex h-9 items-center rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-xs font-semibold text-emerald-800 transition hover:border-emerald-300 hover:bg-emerald-100 disabled:opacity-50"
               >
                 {tCommon("activate")}
               </button>

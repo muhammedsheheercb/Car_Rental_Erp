@@ -1,16 +1,16 @@
 import "./globals.css";
 import type { Metadata, Viewport } from "next";
-import { IBM_Plex_Sans_Arabic, Plus_Jakarta_Sans } from "next/font/google";
+import { Cairo, Inter } from "next/font/google";
 import { getLocale } from "next-intl/server";
 
-const plusJakartaSans = Plus_Jakarta_Sans({
+const inter = Inter({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
   variable: "--font-latin",
   display: "swap",
 });
 
-const ibmPlexSansArabic = IBM_Plex_Sans_Arabic({
+const cairo = Cairo({
   subsets: ["arabic"],
   weight: ["400", "500", "600", "700"],
   variable: "--font-arabic",
@@ -25,7 +25,14 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: "MUSCAT CARS", statusBarStyle: "black-translucent" },
   icons: { icon: "/icon.svg", apple: "/icon-maskable.svg" },
 };
-export const viewport: Viewport = { themeColor: "#0d0c0b", colorScheme: "light dark" };
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 1,
+  userScalable: false,
+  themeColor: "#0f1c2e",
+  colorScheme: "light dark",
+};
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   let locale = "en";
   try {
@@ -37,7 +44,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
     <html
       lang={locale}
       dir={locale === "ar" ? "rtl" : "ltr"}
-      className={`${plusJakartaSans.variable} ${ibmPlexSansArabic.variable}`}
+      className={`${inter.variable} ${cairo.variable}`}
       suppressHydrationWarning
     >
       <body>{children}</body>

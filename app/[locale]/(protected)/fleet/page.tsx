@@ -342,18 +342,7 @@ export default async function FleetPage({
       />
 
       <div className="mt-4 max-w-full overflow-x-auto rounded-2xl border border-[var(--edge)] [overscroll-behavior-inline:contain]">
-        <table className="w-full min-w-[78rem] table-fixed text-start text-sm">
-          <colgroup>
-            <col className="w-[4rem]" />
-            <col className="w-[18rem]" />
-            <col className="w-[10rem]" />
-            <col className="w-[10rem]" />
-            <col className="w-[7.5rem]" />
-            <col className="w-[8rem]" />
-            <col className="w-[8rem]" />
-            <col className="w-[9.5rem]" />
-            <col className="w-[14rem]" />
-          </colgroup>
+        <table className="w-full min-w-[72rem] text-start text-sm">
           <thead className="bg-[var(--raised)] text-[var(--muted)]">
             <tr>
               <th
@@ -370,7 +359,7 @@ export default async function FleetPage({
               </th>
               <th
                 scope="col"
-                className="px-4 py-3 text-center text-xs font-medium uppercase tracking-wide"
+                className="px-4 py-3 text-start text-xs font-medium uppercase tracking-wide"
               >
                 {tCommon("registration")}
               </th>
@@ -397,7 +386,7 @@ export default async function FleetPage({
               </th>
               <th
                 scope="col"
-                className="px-2 py-3 text-center text-xs font-medium uppercase tracking-wide"
+                className="px-4 py-3 text-start text-xs font-medium uppercase tracking-wide"
               >
                 {tFleet("manage")}
               </th>

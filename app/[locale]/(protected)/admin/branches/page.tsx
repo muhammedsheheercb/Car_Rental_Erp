@@ -32,14 +32,7 @@ export default async function BranchesPage({ params }: { params: Promise<{ local
         <p className="text-sm text-[var(--accent)]">{tAdmin("eyebrow")}</p>
         <h1 className="mt-2 text-3xl font-semibold">{tAdmin("branchesTitle")}</h1>
         <div className="mt-6 max-w-full overflow-x-auto rounded-2xl border border-[var(--edge)] [overscroll-behavior-inline:contain] sm:mt-8">
-          <table className="min-w-[48rem] w-full table-fixed text-start text-sm">
-            <colgroup>
-              <col className="w-[24%]" />
-              <col className="w-[34%]" />
-              <col className="w-[16%]" />
-              <col className="w-[16%]" />
-              <col className="w-[10rem]" />
-            </colgroup>
+          <table className="min-w-[46rem] w-full text-start text-sm">
             <thead className="bg-[var(--raised)] text-[var(--muted)]">
               <tr>
                 <th
@@ -68,7 +61,7 @@ export default async function BranchesPage({ params }: { params: Promise<{ local
                 </th>
                 <th
                   scope="col"
-                  className="px-2 py-3 text-center text-xs font-medium uppercase tracking-wide"
+                  className="px-4 py-3 text-start text-xs font-medium uppercase tracking-wide"
                 >
                   {tCommon("actions")}
                 </th>

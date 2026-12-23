@@ -144,18 +144,18 @@ export function VehicleActions({
   };
   return (
     <>
-      <div className="flex items-center justify-center gap-1">
+      <div className="flex min-w-max flex-nowrap items-center justify-start gap-2 whitespace-nowrap">
         <button
           type="button"
           aria-label={`${tCommon("view")} ${name}`}
           title={tCommon("view")}
           onClick={() => open("view")}
-          className="min-h-10 min-w-10 rounded-lg text-[var(--accent)]"
+          className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#D8DEE8] bg-white text-[#334155] transition hover:border-[#94A3B8] hover:bg-[#F8FAFC] hover:text-[#0F172A]"
         >
           <svg
             aria-hidden="true"
             viewBox="0 0 24 24"
-            className="mx-auto h-5 w-5 fill-none stroke-current"
+            className="mx-auto h-4 w-4 fill-none stroke-current"
           >
             <path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z" strokeWidth="1.8" />
             <circle cx="12" cy="12" r="2.5" strokeWidth="1.8" />
@@ -168,7 +168,7 @@ export function VehicleActions({
               aria-label={`${tCommon("edit")} ${name}`}
               title={tCommon("edit")}
               onClick={() => open("edit")}
-              className="min-h-10 rounded-lg px-2 text-sm font-medium text-[var(--accent)]"
+              className="inline-flex h-9 items-center rounded-lg border border-[#D8B467]/55 bg-[#FDF9F0] px-3 text-xs font-semibold text-[#7A5922] transition hover:border-[#B88A3B] hover:bg-[#F7EEDB]"
             >
               {tCommon("edit")}
             </button>
@@ -177,7 +177,7 @@ export function VehicleActions({
                 <button
                   type="button"
                   disabled={changingStatus}
-                  className="min-h-10 rounded-lg border border-[var(--edge)] px-2 text-sm font-medium disabled:opacity-60"
+                  className="inline-flex h-9 items-center rounded-lg border border-[#D8DEE8] bg-white px-3 text-xs font-semibold text-[#334155] transition hover:border-[#94A3B8] hover:bg-[#F1F5F9] disabled:opacity-50"
                 >
                   {changingStatus
                     ? isActive
@@ -212,7 +212,7 @@ export function VehicleActions({
                 aria-label={`${tCommon("delete")} ${name}`}
                 title={tCommon("delete")}
                 disabled={deleting}
-                className="min-h-10 rounded-lg px-2 text-sm font-medium text-red-300 disabled:opacity-60"
+                className="inline-flex h-9 items-center rounded-lg border border-red-200 bg-red-50 px-3 text-xs font-semibold text-red-700 transition hover:border-red-300 hover:bg-red-100 disabled:opacity-50"
               >
                 {tCommon("delete")}
               </button>

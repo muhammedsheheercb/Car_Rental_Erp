@@ -32,11 +32,17 @@ html {
   background: var(--canvas);
   color: var(--ink);
   min-width: 320px;
+  max-width: 100%;
+  overflow-x: clip;
   text-rendering: optimizeLegibility;
+  touch-action: manipulation;
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
   min-height: 100vh;
+  max-width: 100%;
+  overflow-x: clip;
   background: var(--canvas);
   color: var(--ink);
   font-family:
@@ -143,13 +149,18 @@ button {
   box-shadow: 0 0 0 3px rgba(200, 155, 75, 0.2);
 }
 
-/* Native date/time inputs — light contrast on Warm Ivory gallery, dark inside Obsidian rail */
+/* Native date/time inputs — light contrast on light canvas, dark inside navy rail */
 input[type="date"],
 input[type="datetime-local"],
 input[type="time"] {
   color-scheme: light;
   min-height: 2.75rem;
-  padding-inline-end: 3.25rem;
+  padding-inline: 0.75rem;
+}
+
+input.calendar-input[type="date"],
+input.calendar-input[type="datetime-local"] {
+  padding-inline-end: 2.75rem;
 }
 
 [data-dark-surface] input[type="date"],
@@ -395,12 +406,35 @@ input[type="time"]:-webkit-autofill {
   box-shadow: none;
 }
 
+:where([data-ivory-canvas] select) {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  background-size: 1rem 1rem;
+  padding-inline-end: 2.5rem;
+}
+
+:where([dir="rtl"] [data-ivory-canvas] select) {
+  background-position: left 0.75rem center;
+}
+
 /* Standard enterprise data tables & interactive cursor across all pages */
 @layer base {
   button:not(:disabled),
   [role="button"]:not([aria-disabled="true"]),
   a[href] {
     cursor: pointer;
+  }
+
+  :where(
+    [data-ivory-canvas] section,
+    [data-ivory-canvas] article,
+    [data-ivory-canvas] .grid > *,
+    [data-ivory-canvas] .flex > *
+  ) {
+    min-width: 0;
   }
 
   :where([data-ivory-canvas] .overflow-x-auto:has(> table:not(.document-table))) {
@@ -500,9 +534,16 @@ input[type="time"]:-webkit-autofill {
   text-align: start;
 }
 
-/* Consistent form alignment across desktop, tablet, and mobile */
+/* Consistent form & button alignment across desktop, tablet, and mobile */
 :where([data-ivory-canvas] form.grid, [data-ivory-canvas] form .grid) {
   align-items: start;
+}
+
+:where([data-ivory-canvas] form button, [data-ivory-canvas] form a[class*="rounded"]) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
 }
 
 :where([data-ivory-canvas] form label) {
@@ -551,48 +592,70 @@ input[type="time"]:-webkit-autofill {
   }
 }
 
-/* Mobile-specific form & alignment polish (< 640px) */
+/* Mobile-specific form, select & breathing-room polish (< 640px / iPhone) */
 @media (max-width: 639px) {
   :where([data-ivory-canvas] h1) {
     font-size: 1.35rem;
     line-height: 1.25;
   }
 
+  :where([data-ivory-canvas] form.grid, [data-ivory-canvas] form .grid) {
+    row-gap: 1rem;
+    column-gap: 0.875rem;
+  }
+
+  :where([data-ivory-canvas] form label) {
+    font-size: 0.875rem;
+    line-height: 1.35;
+  }
+
+  :where([data-ivory-canvas] form label.grid) {
+    gap: 0.45rem;
+  }
+
   :where(
-    [data-ivory-canvas]
-      input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
-    [data-ivory-canvas] select,
-    [data-ivory-canvas] textarea
+    input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
+    select,
+    textarea
   ) {
     font-size: 16px;
-    min-height: 2.75rem;
+    min-height: 2.875rem;
+    padding-inline: 0.875rem;
+    border-radius: 0.625rem;
+  }
+
+  :where([data-ivory-canvas] select) {
+    padding-inline-end: 2.5rem;
   }
 
   :where([data-ivory-canvas] form button[type="submit"]) {
     width: 100%;
-    min-height: 2.85rem;
+    min-height: 2.875rem;
+    margin-top: 0.25rem;
     justify-content: center;
+    border-radius: 0.625rem;
   }
 
   :where([data-ivory-canvas] .btn) {
-    min-height: 2.75rem;
-    padding-inline: 1rem;
+    min-height: 2.875rem;
+    padding-inline: 1.1rem;
+    border-radius: 0.625rem;
   }
 
   :where(
     [data-ivory-canvas] section.bg-\[var\(--surface\)\],
     [data-ivory-canvas] form.bg-\[var\(--surface\)\]
   ) {
-    padding: 1rem;
+    padding: 1.125rem;
     border-radius: 0.875rem;
   }
 
   :where([data-ivory-canvas] details) {
-    border-radius: 0.75rem;
+    border-radius: 0.875rem;
   }
 
   :where([data-ivory-canvas] details > form) {
-    padding: 0.9rem;
+    padding: 1.125rem;
   }
 }
 
@@ -622,6 +685,37 @@ textarea:focus-visible {
 [data-dark-surface] select:focus-visible,
 [data-dark-surface] textarea:focus-visible {
   outline: 2px solid var(--accent);
+}
+
+/* Animated staggered 3-bar sidebar menu icon */
+@keyframes mc-menu-bar-wave {
+  0%,
+  100% {
+    width: 100%;
+  }
+  50% {
+    width: 62%;
+  }
+}
+
+.mc-menu-bar-1 {
+  animation: mc-menu-bar-wave 2.2s ease-in-out infinite;
+}
+
+.mc-menu-bar-2 {
+  animation: mc-menu-bar-wave 2.2s ease-in-out 0.35s infinite;
+}
+
+.mc-menu-bar-3 {
+  animation: mc-menu-bar-wave 2.2s ease-in-out 0.7s infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mc-menu-bar-1,
+  .mc-menu-bar-2,
+  .mc-menu-bar-3 {
+    animation: none;
+  }
 }
 
 /* MUSCAT CARS luxury loading animations (pure CSS, GPU-composited, reduced-motion safe) */
@@ -710,28 +804,28 @@ textarea:focus-visible {
 }
 
 .mc-shimmer {
-  background-color: #ece6db;
+  background-color: #e6ecf4;
   background-image: linear-gradient(
     90deg,
-    #ece6db 0%,
-    #f6f2ea 45%,
-    #faf7f1 50%,
-    #f6f2ea 55%,
-    #ece6db 100%
+    #e6ecf4 0%,
+    #f2f5fa 45%,
+    #ffffff 50%,
+    #f2f5fa 55%,
+    #e6ecf4 100%
   );
   background-size: 240% 100%;
   animation: mc-shimmer-sweep 1.85s ease-in-out infinite;
 }
 
 [data-dark-surface] .mc-shimmer {
-  background-color: #1c1916;
+  background-color: #16273e;
   background-image: linear-gradient(
     90deg,
-    #1c1916 0%,
-    #26221d 45%,
-    #2d2822 50%,
-    #26221d 55%,
-    #1c1916 100%
+    #16273e 0%,
+    #1f3554 45%,
+    #274266 50%,
+    #1f3554 55%,
+    #16273e 100%
   );
 }
 

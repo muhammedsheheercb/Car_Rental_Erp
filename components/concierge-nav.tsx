@@ -3,8 +3,16 @@
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 
-function NavIcon({ href, active }: { href: string; active: boolean }) {
-  const cls = `h-4 w-4 shrink-0 transition-colors ${
+function NavIcon({
+  href,
+  active,
+  size = "sm",
+}: {
+  href: string;
+  active: boolean;
+  size?: "sm" | "md";
+}) {
+  const cls = `${size === "md" ? "h-5 w-5" : "h-4 w-4"} shrink-0 transition-colors ${
     active ? "text-[#F0D394]" : "text-[#94A9C4] group-hover:text-[#E2ECF8]"
   }`;
 
@@ -147,7 +155,7 @@ function NavPendingIndicator({ active, mobile = false }: { active: boolean; mobi
       <span
         aria-hidden="true"
         data-pending={pending ? "true" : undefined}
-        className={`mb-1 h-1 w-5 rounded-full bg-[#CFA968] ${active ? "" : "mc-nav-pending"}`}
+        className="mc-nav-pending absolute end-2.5 top-1.5 h-1.5 w-1.5 rounded-full bg-[#D8B467]"
       />
     );
   }
@@ -258,7 +266,7 @@ export function ConciergeMobileNav({
       aria-label={locale === "ar" ? "التنقل السريع" : "Mobile navigation"}
       data-app-ui
       data-dark-surface
-      className="fixed inset-x-0 bottom-0 z-30 grid min-h-[4.5rem] grid-flow-col auto-cols-[minmax(4.6rem,1fr)] items-center overflow-x-auto border-t border-white/12 bg-[#0F1C2E]/98 px-2 pb-[env(safe-area-inset-bottom)] shadow-[0_-6px_24px_rgba(7,14,24,0.34)] backdrop-blur lg:hidden print:hidden"
+      className="fixed inset-x-0 bottom-0 z-30 grid min-h-[4.25rem] w-full max-w-[100vw] grid-flow-col auto-cols-[minmax(4.6rem,1fr)] items-center gap-0.5 overflow-x-auto border-t border-white/12 bg-[#0F1C2E]/98 px-2 py-1.5 pb-[max(0.4rem,env(safe-area-inset-bottom))] shadow-[0_-6px_24px_rgba(7,14,24,0.34)] backdrop-blur lg:hidden print:hidden"
     >
       {items.map((item) => {
         const active = isItemActive(pathname, locale, item.href);
@@ -267,20 +275,20 @@ export function ConciergeMobileNav({
             key={item.href}
             href={`/${locale}${item.href}` as never}
             aria-current={active ? "page" : undefined}
-            className={`group relative flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-2 py-1.5 text-center text-[11px] transition-colors sm:text-xs ${
+            className={`group relative flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 px-1.5 py-1 text-center text-[11px] transition-transform duration-150 active:scale-95 sm:text-xs ${
               active
-                ? "bg-[#D8B467]/16 font-semibold text-[#F0D394]"
-                : "font-medium text-[#B8C7DC] hover:text-[#FFFFFF]"
+                ? "font-semibold text-[#F0D394]"
+                : "font-medium text-[#94A9C4] hover:text-[#FFFFFF]"
             }`}
           >
-            {active && (
-              <span
-                aria-hidden="true"
-                className="absolute inset-x-3 top-0 h-[2.5px] rounded-full bg-[#D8B467]"
-              />
-            )}
             <NavPendingIndicator active={active} mobile />
-            <NavIcon href={item.href} active={active} />
+            <span
+              className={`inline-flex items-center justify-center rounded-full px-3.5 py-1 transition-colors ${
+                active ? "bg-[#D8B467]/20" : "group-hover:bg-white/[0.08]"
+              }`}
+            >
+              <NavIcon href={item.href} active={active} size="md" />
+            </span>
             <span className="max-w-full truncate leading-tight">{item.label}</span>
           </Link>
         );

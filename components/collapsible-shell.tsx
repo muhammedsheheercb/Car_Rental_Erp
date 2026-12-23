@@ -66,21 +66,28 @@ function SidebarToggleIcon({ collapsed }: { collapsed: boolean }) {
   );
 }
 
-function HamburgerIcon() {
+function HamburgerIcon({ open }: { open: boolean }) {
   return (
-    <svg
+    <span
       aria-hidden="true"
-      viewBox="0 0 20 20"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.75}
-      strokeLinecap="round"
-      className="h-5 w-5"
+      className="relative flex h-5 w-6 flex-col items-end justify-between py-[1px]"
     >
-      <line x1="3.5" y1="5.5" x2="16.5" y2="5.5" />
-      <line x1="3.5" y1="10" x2="16.5" y2="10" />
-      <line x1="3.5" y1="14.5" x2="16.5" y2="14.5" />
-    </svg>
+      <span
+        className={`block h-[2.5px] rounded-full bg-current transition-all duration-300 ease-in-out ${
+          open ? "w-full translate-y-[7.5px] rotate-45" : "mc-menu-bar-1 w-full"
+        }`}
+      />
+      <span
+        className={`block h-[2.5px] rounded-full bg-current transition-all duration-300 ease-in-out ${
+          open ? "w-0 opacity-0" : "mc-menu-bar-2 w-full"
+        }`}
+      />
+      <span
+        className={`block h-[2.5px] rounded-full bg-current transition-all duration-300 ease-in-out ${
+          open ? "w-full -translate-y-[7.5px] -rotate-45" : "mc-menu-bar-3 w-full"
+        }`}
+      />
+    </span>
   );
 }
 
@@ -121,13 +128,11 @@ export function CollapsibleAppShell({
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  // Close the mobile/tablet drawer automatically after navigating to another route.
   useEffect(() => {
     void pathname;
     setMobileOpen(false);
   }, [pathname]);
 
-  // Support Escape key and prevent background scroll while the mobile/tablet drawer is open.
   useEffect(() => {
     if (!mobileOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -163,21 +168,13 @@ export function CollapsibleAppShell({
           className="hidden shrink-0 border-e border-white/10 bg-gradient-to-b from-[#0F1C2E] via-[#13243B] to-[#0D1828] text-[#F8FAFC] shadow-[4px_0_24px_rgba(15,28,46,0.16)] lg:sticky lg:top-0 lg:flex lg:h-dvh lg:w-[276px] lg:flex-col xl:w-[288px] print:hidden"
         >
           <div className="flex flex-1 flex-col gap-5 overflow-y-auto px-4 py-5 xl:px-5 xl:py-6">
-            {/* Brand Crest, Language Pill & Collapse Button */}
+            {/* Brand Title, Language Pill & Collapse Button */}
             <div className="flex items-center justify-between gap-2">
               <Link
                 href={`/${locale}` as never}
-                className="flex shrink-0 items-center gap-2.5 text-[14px] font-bold tracking-[0.14em] text-[#FFFFFF] xl:text-[15px] xl:tracking-[0.16em]"
+                className="shrink-0 text-[14px] font-bold tracking-[0.16em] text-[#FFFFFF] xl:text-[15px] xl:tracking-[0.2em]"
               >
-                <span
-                  aria-hidden="true"
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#D8B467]/50 bg-[#183953] text-xs font-extrabold tracking-normal text-[#F0D394] shadow-sm"
-                >
-                  MC
-                </span>
-                <span>
-                  MUSCAT <span className="text-[#E0BD72]">CARS</span>
-                </span>
+                MUSCAT <span className="text-[#E0BD72]">CARS</span>
               </Link>
               <div className="flex shrink-0 items-center gap-1.5">
                 <LanguageSwitcher className="rounded-lg border border-[#D8B467]/40 bg-white/[0.04] px-2.5 py-1 text-[11px] font-semibold text-[#F0D394] transition-colors hover:bg-[#D8B467]/20" />
@@ -215,32 +212,32 @@ export function CollapsibleAppShell({
       {mobileOpen && (
         <div
           data-app-ui
-          className="fixed inset-0 z-50 flex lg:hidden print:hidden"
+          className="fixed inset-0 z-50 flex justify-end lg:hidden print:hidden"
           role="dialog"
           aria-modal="true"
           aria-label={t("menu")}
         >
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label={t("hideSidebar")}
+            onClick={() => setMobileOpen(false)}
+            className="flex-1 bg-[#070E18]/70 backdrop-blur-[2px]"
+          />
+
           <aside
             id="mobile-concierge-drawer"
             data-concierge-rail
             data-dark-surface
-            className="relative z-10 flex h-dvh w-[min(86vw,320px)] flex-col border-e border-white/12 bg-gradient-to-b from-[#0F1C2E] via-[#13243B] to-[#0D1828] text-[#F8FAFC] shadow-2xl"
+            className="relative z-10 flex h-dvh w-[min(86vw,320px)] flex-col border-s border-white/12 bg-gradient-to-b from-[#0F1C2E] via-[#13243B] to-[#0D1828] text-[#F8FAFC] shadow-2xl"
           >
             <div className="flex items-center justify-between gap-2 border-b border-white/10 bg-[#0B1523]/60 px-4 py-4">
               <Link
                 href={`/${locale}` as never}
                 onClick={() => setMobileOpen(false)}
-                className="flex shrink-0 items-center gap-2.5 text-sm font-bold tracking-[0.14em] text-[#FFFFFF]"
+                className="shrink-0 text-sm font-bold tracking-[0.16em] text-[#FFFFFF]"
               >
-                <span
-                  aria-hidden="true"
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#D8B467]/50 bg-[#183953] text-xs font-extrabold tracking-normal text-[#F0D394]"
-                >
-                  MC
-                </span>
-                <span>
-                  MUSCAT <span className="text-[#E0BD72]">CARS</span>
-                </span>
+                MUSCAT <span className="text-[#E0BD72]">CARS</span>
               </Link>
               <button
                 type="button"
@@ -264,56 +261,40 @@ export function CollapsibleAppShell({
               </div>
             </div>
           </aside>
-
-          <button
-            type="button"
-            tabIndex={-1}
-            aria-label={t("hideSidebar")}
-            onClick={() => setMobileOpen(false)}
-            className="flex-1 bg-[#070E18]/70 backdrop-blur-[2px]"
-          />
         </div>
       )}
 
       {/* Right Column: Mobile/Tablet Header, Collapsed Desktop Top Bar, and Main Canvas */}
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 max-w-full flex-1 flex-col overflow-x-clip">
         {/* Mobile & Tablet Executive Navy Header (< 1024px) */}
         <header
           data-app-ui
           data-dark-surface
-          className="sticky top-0 z-30 flex min-h-15 items-center justify-between gap-2 border-b border-white/10 bg-[#0F1C2E]/96 px-3 text-[#F8FAFC] shadow-[0_2px_12px_rgba(15,28,46,0.18)] backdrop-blur sm:px-4 lg:hidden print:hidden"
+          className="sticky top-0 z-30 flex min-h-15 w-full max-w-[100vw] items-center justify-between gap-2 border-b border-white/10 bg-[#0F1C2E]/96 px-3.5 text-[#F8FAFC] shadow-[0_2px_12px_rgba(15,28,46,0.18)] backdrop-blur sm:px-4 lg:hidden print:hidden"
         >
-          <div className="flex min-w-0 items-center gap-2.5">
+          <Link
+            href={`/${locale}` as never}
+            className="flex min-w-0 items-center gap-2 truncate text-xs font-bold tracking-[0.14em] text-[#FFFFFF] sm:text-sm sm:tracking-[0.18em]"
+          >
+            <span className="truncate">
+              MUSCAT <span className="text-[#E0BD72]">CARS</span>
+            </span>
+          </Link>
+          <div className="flex shrink-0 items-center gap-2">
+            <OperationalFilters direction="down" />
+            <LanguageSwitcher className="rounded-lg border border-[#D8B467]/40 bg-white/[0.06] px-2.5 py-1.5 text-xs font-semibold text-[#F0D394] transition-colors hover:bg-[#D8B467]/20" />
+            <LogoutButton />
             <button
               type="button"
-              onClick={() => setMobileOpen(true)}
+              onClick={() => setMobileOpen((prev) => !prev)}
               aria-expanded={mobileOpen}
               aria-controls="mobile-concierge-drawer"
-              aria-label={t("showSidebar")}
-              title={t("showSidebar")}
-              className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-white/15 bg-white/[0.06] text-[#F8FAFC] transition-colors hover:border-[#D8B467]/60 hover:bg-[#D8B467]/15 hover:text-[#F0D394]"
+              aria-label={mobileOpen ? t("hideSidebar") : t("showSidebar")}
+              title={mobileOpen ? t("hideSidebar") : t("showSidebar")}
+              className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg text-[#FFFFFF] transition active:scale-95 hover:bg-white/10 hover:text-[#F0D394]"
             >
-              <HamburgerIcon />
+              <HamburgerIcon open={mobileOpen} />
             </button>
-            <Link
-              href={`/${locale}` as never}
-              className="flex min-w-0 items-center gap-2 truncate text-xs font-bold tracking-[0.12em] text-[#FFFFFF] sm:text-sm sm:tracking-[0.16em]"
-            >
-              <span
-                aria-hidden="true"
-                className="hidden h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[#D8B467]/50 bg-[#183953] text-[10px] font-extrabold tracking-normal text-[#F0D394] min-[380px]:inline-flex"
-              >
-                MC
-              </span>
-              <span className="truncate">
-                MUSCAT <span className="text-[#E0BD72]">CARS</span>
-              </span>
-            </Link>
-          </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            <OperationalFilters direction="down" />
-            <LanguageSwitcher className="rounded-lg border border-[#D8B467]/40 bg-white/[0.05] px-2.5 py-1.5 text-xs font-semibold text-[#F0D394] transition-colors hover:bg-[#D8B467]/20" />
-            <LogoutButton />
           </div>
         </header>
 

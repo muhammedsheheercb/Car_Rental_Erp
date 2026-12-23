@@ -39,9 +39,9 @@ function MuscatCarSilhouette({ dark = true }: { dark?: boolean }) {
   const uid = useId();
   const bodyGlowId = `mc-car-glow-${uid}`;
   const roadFadeId = `mc-road-fade-${uid}`;
-  const strokeMain = dark ? "#F6F3EC" : "#161513";
-  const strokeGold = dark ? "#CFA968" : "#8A6830";
-  const wheelFill = dark ? "#141210" : "#FAF8F4";
+  const strokeMain = dark ? "#F8FAFC" : "#0F172A";
+  const strokeGold = dark ? "#D8B467" : "#8A6420";
+  const wheelFill = dark ? "#0F1C2E" : "#F8FAFC";
 
   return (
     <svg
@@ -221,41 +221,33 @@ export function BrandedLoadingScreen({
       role="status"
       aria-live="polite"
       aria-busy="true"
-      className="fixed inset-0 z-50 flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-[#0D0C0B] px-5 py-8 text-[#F6F3EC]"
+      className="fixed inset-0 z-50 flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-gradient-to-b from-[#0B1523] via-[#0F1C2E] to-[#0A1320] px-5 py-8 text-[#F8FAFC]"
     >
-      {/* Subtle warm showroom ambient vignette (pure CSS, zero image/video payload) */}
+      {/* Subtle navy & gold ambient vignette (pure CSS, zero image/video payload) */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0"
         style={{
           background:
-            "radial-gradient(620px 380px at 50% 42%, rgba(207, 169, 104, 0.12) 0%, rgba(20, 18, 16, 0.28) 52%, rgba(13, 12, 11, 0) 100%)",
+            "radial-gradient(620px 380px at 50% 42%, rgba(216, 180, 103, 0.14) 0%, rgba(24, 57, 83, 0.35) 52%, rgba(11, 21, 35, 0) 100%)",
         }}
       />
 
-      <div className="mc-brand-enter relative flex w-full max-w-md flex-col items-center rounded-3xl border border-[#CFA968]/20 bg-gradient-to-b from-[#151310]/95 via-[#12100E]/95 to-[#0F0E0C]/95 px-6 py-9 text-center shadow-[0_24px_70px_rgba(0,0,0,0.65)] sm:px-10 sm:py-11">
-        {/* Crest & Brand Wordmark */}
-        <div className="flex items-center gap-3">
-          <span
-            aria-hidden="true"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[#CFA968]/40 bg-gradient-to-br from-[#CFA968]/20 to-[#141210] font-semibold tracking-wider text-[#CFA968] shadow-[0_0_24px_rgba(207,169,104,0.16)]"
-          >
-            MC
-          </span>
-          <div className="text-start">
-            <p className="text-base font-bold tracking-[0.2em] text-[#F6F3EC] sm:text-lg rtl:tracking-normal">
-              MUSCAT <span className="text-[#CFA968]">CARS</span>
-            </p>
-            <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.22em] text-[#9C968B] rtl:tracking-normal">
-              {tagline}
-            </p>
-          </div>
+      <div className="mc-brand-enter relative flex w-full max-w-md flex-col items-center rounded-3xl border border-[#D8B467]/25 bg-gradient-to-b from-[#15263D]/95 via-[#112035]/95 to-[#0D1828]/95 px-6 py-9 text-center shadow-[0_24px_70px_rgba(4,10,18,0.65)] sm:px-10 sm:py-11">
+        {/* Brand Wordmark */}
+        <div className="text-center">
+          <p className="text-lg font-bold tracking-[0.2em] text-[#FFFFFF] sm:text-xl rtl:tracking-normal">
+            MUSCAT <span className="text-[#E0BD72]">CARS</span>
+          </p>
+          <p className="mt-1 text-[10.5px] font-semibold uppercase tracking-[0.22em] text-[#94A9C4] rtl:tracking-normal">
+            {tagline}
+          </p>
         </div>
 
         {/* Hairline divider */}
         <div
           aria-hidden="true"
-          className="my-6 h-px w-full bg-gradient-to-r from-transparent via-[#CFA968]/30 to-transparent"
+          className="my-6 h-px w-full bg-gradient-to-r from-transparent via-[#D8B467]/35 to-transparent"
         />
 
         {/* Animated architectural car silhouette */}
@@ -266,16 +258,16 @@ export function BrandedLoadingScreen({
         {/* Precision gold progress rail */}
         <div
           aria-hidden="true"
-          className="mc-progress-track mt-6 h-[2.5px] w-full max-w-[15rem] bg-white/10 sm:max-w-[17rem]"
+          className="mc-progress-track mt-6 h-[2.5px] w-full max-w-[15rem] bg-white/12 sm:max-w-[17rem]"
         >
           <div className="mc-progress-bar" />
         </div>
 
         {/* Status copy */}
-        <h1 className="mt-6 text-base font-semibold tracking-tight text-[#F6F3EC] sm:text-lg">
+        <h1 className="mt-6 text-base font-semibold tracking-tight text-[#FFFFFF] sm:text-lg">
           {title}
         </h1>
-        <p className="mt-1.5 text-xs text-[#9C968B] sm:text-sm">{subtitle}</p>
+        <p className="mt-1.5 text-xs text-[#B8C7DC] sm:text-sm">{subtitle}</p>
       </div>
     </div>
   );

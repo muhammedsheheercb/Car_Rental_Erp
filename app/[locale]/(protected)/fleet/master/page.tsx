@@ -88,13 +88,7 @@ export default async function VehicleMaster({
           <MasterSearch initialValue={q} placeholder={tMaster("searchPlaceholder")} />
         </div>
         <div className="mt-5 max-w-full overflow-x-auto rounded-2xl border border-[var(--edge)] [overscroll-behavior-inline:contain]">
-          <table className="min-w-[42rem] w-full table-fixed text-start text-sm">
-            <colgroup>
-              <col className="w-[24%]" />
-              <col className="w-[42%]" />
-              <col className="w-[16%]" />
-              <col className="w-[11rem]" />
-            </colgroup>
+          <table className="min-w-[42rem] w-full text-start text-sm">
             <thead className="bg-[var(--raised)] text-[var(--muted)]">
               <tr>
                 <th
@@ -117,7 +111,7 @@ export default async function VehicleMaster({
                 </th>
                 <th
                   scope="col"
-                  className="px-2 py-3 text-center text-xs font-medium uppercase tracking-wide"
+                  className="px-4 py-3 text-start text-xs font-medium uppercase tracking-wide"
                 >
                   {tCommon("actions")}
                 </th>

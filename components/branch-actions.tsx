@@ -63,12 +63,12 @@ export function BranchActions({ branch }: { branch: Branch }) {
   };
   const showSummaryError = Boolean(formError && !Object.values(fieldErrors).includes(formError));
   return (
-    <div className="flex flex-wrap items-center gap-1">
+    <div className="flex min-w-max flex-nowrap items-center justify-start gap-2 whitespace-nowrap">
       <button
         type="button"
         disabled={pending}
         onClick={openEdit}
-        className="min-h-11 px-3 text-sm text-[var(--accent)]"
+        className="inline-flex h-9 items-center rounded-lg border border-[#D8B467]/55 bg-[#FDF9F0] px-3 text-xs font-semibold text-[#7A5922] transition hover:border-[#B88A3B] hover:bg-[#F7EEDB] disabled:opacity-50"
       >
         {tCommon("edit")}
       </button>
@@ -80,7 +80,11 @@ export function BranchActions({ branch }: { branch: Branch }) {
         pending={pending}
         onConfirm={() => run(() => deleteBranchAction(branch.id))}
         trigger={
-          <button type="button" disabled={pending} className="min-h-11 px-3 text-sm text-red-300">
+          <button
+            type="button"
+            disabled={pending}
+            className="inline-flex h-9 items-center rounded-lg border border-red-200 bg-red-50 px-3 text-xs font-semibold text-red-700 transition hover:border-red-300 hover:bg-red-100 disabled:opacity-50"
+          >
             {pending ? tCommon("deleting") : tCommon("delete")}
           </button>
         }
@@ -96,7 +100,7 @@ export function BranchActions({ branch }: { branch: Branch }) {
           <button
             type="button"
             disabled={pending}
-            className="min-h-11 px-3 text-sm text-[var(--muted)]"
+            className="inline-flex h-9 items-center rounded-lg border border-[#D8DEE8] bg-white px-3 text-xs font-semibold text-[#334155] transition hover:border-[#94A3B8] hover:bg-[#F1F5F9] disabled:opacity-50"
           >
             {tCommon("deactivate")}
           </button>

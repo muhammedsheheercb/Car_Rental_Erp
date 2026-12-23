@@ -119,12 +119,12 @@ export function BlacklistRowActions({
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-center gap-1.5">
+      <div className="flex min-w-max flex-nowrap items-center justify-start gap-2 whitespace-nowrap">
         {canUpdate && entry.isActive && (
           <button
             type="button"
             onClick={openEdit}
-            className="min-h-10 rounded-lg px-2 text-sm font-medium text-[var(--accent)]"
+            className="inline-flex h-9 items-center rounded-lg border border-[#D8B467]/55 bg-[#FDF9F0] px-3 text-xs font-semibold text-[#7A5922] transition hover:border-[#B88A3B] hover:bg-[#F7EEDB]"
           >
             {tCommon("edit")}
           </button>
@@ -132,7 +132,7 @@ export function BlacklistRowActions({
         <button
           type="button"
           onClick={openHistory}
-          className="min-h-10 rounded-lg border border-[var(--edge)] px-2.5 text-sm"
+          className="inline-flex h-9 items-center rounded-lg border border-[#D8DEE8] bg-white px-3 text-xs font-semibold text-[#334155] transition hover:border-[#94A3B8] hover:bg-[#F1F5F9]"
         >
           {tBl("history")}
         </button>
