@@ -1,0 +1,370 @@
+name: Feature Branch Integration (Sync, PR & Auto-Merge)
+
+on:
+  push:
+    branches:
+      - feat/shammas
+      - feat/sheheer
+      - feat/vivek
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: Feature branch to integrate into main
+        required: true
+        type: choice
+        options:
+          - feat/shammas
+          - feat/sheheer
+          - feat/vivek
+
+# Serialized integration queue: guarantees only one feature branch integrates into main at a time,
+# preventing race conditions and simultaneous merge conflicts.
+concurrency:
+  group: main-integration-queue
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+  checks: read
+  statuses: read
+
+jobs:
+  integrate:
+    name: Sync with main, Validate, PR & Auto-Merge
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    # Avoid infinite loop when this workflow pushes a sync commit back to the feature branch
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      !(github.actor == 'github-actions[bot]' && startsWith(github.event.head_commit.message, 'chore(ci): sync main into'))
+
+    steps:
+      - name: Resolve target feature branch
+        id: target
+        run: |
+          BRANCH="${{ inputs.branch || github.ref_name }}"
+          echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
+          echo "Integrating feature branch: $BRANCH"
+
+      - name: Checkout feature branch with full history
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.target.outputs.branch }}
+          fetch-depth: 0
+          token: ${{ secrets.AUTO_MERGE_PAT || secrets.GITHUB_TOKEN }}
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Configure Git bot identity
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Fetch latest main and check divergence
+        id: sync
+        run: |
+          BRANCH="${{ steps.target.outputs.branch }}"
+          git fetch origin main "$BRANCH"
+
+          AHEAD=$(git rev-list --count "origin/main..HEAD")
+          BEHIND=$(git rev-list --count "HEAD..origin/main")
+          echo "ahead=$AHEAD" >> "$GITHUB_OUTPUT"
+          echo "behind=$BEHIND" >> "$GITHUB_OUTPUT"
+          echo "Branch $BRANCH is $AHEAD commit(s) ahead and $BEHIND commit(s) behind origin/main."
+
+          if [ "$AHEAD" -eq 0 ]; then
+            echo "status=nothing-to-merge" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [ "$BEHIND" -eq 0 ]; then
+            echo "status=up-to-date" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          echo "Attempting safe three-way merge of origin/main into $BRANCH..."
+          if git merge --no-ff -m "chore(ci): sync main into $BRANCH" origin/main; then
+            echo "status=merged-cleanly" >> "$GITHUB_OUTPUT"
+            echo "synced=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # Merge conflict detected
+          CONFLICTS=$(git diff --name-only --diff-filter=U)
+          echo "Conflicting files:"
+          echo "$CONFLICTS"
+
+          # Safe auto-resolution ONLY when pnpm-lock.yaml is the sole conflicting file
+          NON_LOCK_CONFLICTS=$(echo "$CONFLICTS" | grep -v '^pnpm-lock\.yaml$' || true)
+          if [ -z "$NON_LOCK_CONFLICTS" ] && echo "$CONFLICTS" | grep -q '^pnpm-lock\.yaml$'; then
+            echo "Only pnpm-lock.yaml conflicted; regenerating lockfile safely..."
+            git checkout --ours pnpm-lock.yaml
+            pnpm install --lockfile-only
+            git add pnpm-lock.yaml
+            git commit -m "chore(ci): sync main into $BRANCH (regenerated pnpm-lock.yaml)"
+            echo "status=merged-lockfile-resolved" >> "$GITHUB_OUTPUT"
+            echo "synced=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # Do NOT guess on business logic, schemas, APIs, or source files: abort cleanly and report
+          git merge --abort
+          {
+            echo "conflict_files<<EOF"
+            echo "$CONFLICTS"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+          echo "status=conflict" >> "$GITHUB_OUTPUT"
+
+      - name: Stop when no new commits exist
+        if: steps.sync.outputs.status == 'nothing-to-merge'
+        run: |
+          echo "Branch \`${{ steps.target.outputs.branch }}\` has no new commits ahead of \`main\`. Skipping PR and merge." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Install dependencies and validate merged code
+        id: verify
+        if: steps.sync.outputs.status == 'up-to-date' || steps.sync.outputs.status == 'merged-cleanly' || steps.sync.outputs.status == 'merged-lockfile-resolved'
+        env:
+          SKIP_ENV_VALIDATION: "1"
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run lint
+          pnpm run typecheck
+          pnpm test
+          pnpm run cf:build
+
+      - name: Push verified sync commit to feature branch (no force-push)
+        if: steps.sync.outputs.synced == 'true' && steps.verify.outcome == 'success'
+        run: |
+          BRANCH="${{ steps.target.outputs.branch }}"
+          git push origin "HEAD:$BRANCH"
+
+      - name: Create or update Pull Request & handle conflicts or auto-merge
+        id: pr_step
+        if: steps.sync.outputs.status != 'nothing-to-merge'
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ secrets.AUTO_MERGE_PAT || secrets.GITHUB_TOKEN }}
+          script: |
+            const { owner, repo } = context.repo;
+            const branch = "${{ steps.target.outputs.branch }}";
+            const syncStatus = "${{ steps.sync.outputs.status }}";
+            const verifyOutcome = "${{ steps.verify.outcome }}";
+            const conflictFiles = `${{ steps.sync.outputs.conflict_files }}`
+              .split("\n")
+              .map((f) => f.trim())
+              .filter(Boolean);
+
+            // 1. Find existing open PR from this feature branch -> main (prevents duplicates)
+            const { data: openPrs } = await github.rest.pulls.list({
+              owner,
+              repo,
+              state: "open",
+              head: `${owner}:${branch}`,
+              base: "main",
+            });
+
+            let pr = openPrs[0];
+            const prTitle = `chore(integrate): merge ${branch} into main`;
+            const prBody = [
+              `Automated integration PR for \`${branch}\` → \`main\`.`,
+              "",
+              `- **Branch:** \`${branch}\``,
+              `- **Sync Status:** \`${syncStatus}\``,
+              `- **Validation:** \`${verifyOutcome || "skipped"}\``,
+              `- **Workflow Run:** ${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`,
+            ].join("\n");
+
+            if (!pr) {
+              const { data: created } = await github.rest.pulls.create({
+                owner,
+                repo,
+                title: prTitle,
+                head: branch,
+                base: "main",
+                body: prBody,
+              });
+              pr = created;
+              core.info(`Created PR #${pr.number}`);
+            } else {
+              await github.rest.pulls.update({
+                owner,
+                repo,
+                pull_number: pr.number,
+                body: prBody,
+              });
+              core.info(`Updated existing PR #${pr.number}`);
+            }
+
+            // Ensure merge-conflict label exists helper
+            const ensureLabel = async (name, color, description) => {
+              try {
+                await github.rest.issues.getLabel({ owner, repo, name });
+              } catch {
+                await github.rest.issues.createLabel({ owner, repo, name, color, description });
+              }
+            };
+
+            // 2. If conflict detected, report clearly on PR and fail job (never force-merge)
+            if (syncStatus === "conflict") {
+              await ensureLabel("merge-conflict", "d93f0b", "Unresolved merge conflict with main");
+              await github.rest.issues.addLabels({
+                owner,
+                repo,
+                issue_number: pr.number,
+                labels: ["merge-conflict"],
+              });
+              const fileList = conflictFiles.map((f) => `- \`${f}\``).join("\n");
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number: pr.number,
+                body: [
+                  `### Merge Conflict Detected (\`${branch}\` ↔ \`main\`)`,
+                  "",
+                  "Automatic integration stopped to protect both developers' changes. Conflicting files:",
+                  fileList,
+                  "",
+                  "#### How to resolve safely",
+                  "```bash",
+                  `git checkout ${branch}`,
+                  "git fetch origin",
+                  "git merge origin/main",
+                  "# Resolve the conflicting files carefully, then:",
+                  "pnpm run lint && pnpm run typecheck && pnpm test && pnpm run cf:build",
+                  `git add . && git commit && git push origin ${branch}`,
+                  "```",
+                ].join("\n"),
+              });
+              core.setFailed(`Merge conflict detected between ${branch} and main in: ${conflictFiles.join(", ")}`);
+              return;
+            }
+
+            // Remove stale merge-conflict label if previously set
+            try {
+              await github.rest.issues.removeLabel({
+                owner,
+                repo,
+                issue_number: pr.number,
+                name: "merge-conflict",
+              });
+            } catch {
+              // Label was not present
+            }
+
+            // 3. If validation failed, stop and report clearly
+            if (verifyOutcome !== "success") {
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number: pr.number,
+                body: `### Validation Failed\n\nAutomatic merge blocked for \`${branch}\` because validation ended with \`${verifyOutcome}\`. Check the [workflow logs](${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}).`,
+              });
+              core.setFailed(`Validation failed (${verifyOutcome}); PR #${pr.number} was not merged.`);
+              return;
+            }
+
+            // 4. Wait briefly for GitHub to compute PR mergeability, then auto-merge with retry
+            const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+            let merged = false;
+            let lastErr = null;
+
+            for (let attempt = 1; attempt <= 6; attempt++) {
+              const { data: freshPr } = await github.rest.pulls.get({
+                owner,
+                repo,
+                pull_number: pr.number,
+              });
+
+              if (freshPr.merged) {
+                merged = true;
+                break;
+              }
+              if (freshPr.mergeable === false || freshPr.mergeable_state === "dirty") {
+                core.setFailed(`PR #${pr.number} has merge conflicts (state: ${freshPr.mergeable_state}).`);
+                return;
+              }
+              if (freshPr.mergeable === null) {
+                core.info(`Waiting for GitHub mergeability check (attempt ${attempt}/6)...`);
+                await sleep(5000);
+                continue;
+              }
+
+              try {
+                await github.rest.pulls.merge({
+                  owner,
+                  repo,
+                  pull_number: pr.number,
+                  merge_method: "merge",
+                  commit_title: `Merge ${branch} into main (#${pr.number})`,
+                });
+                merged = true;
+                core.info(`Successfully merged PR #${pr.number} into main.`);
+                // Trigger Cloudflare production deployment explicitly when merging with default GITHUB_TOKEN
+                try {
+                  await github.rest.actions.createWorkflowDispatch({
+                    owner,
+                    repo,
+                    workflow_id: "cloudflare-deploy.yml",
+                    ref: "main",
+                  });
+                  core.info("Triggered cloudflare-deploy.yml for main.");
+                } catch (dispatchErr) {
+                  core.info(`Production deploy dispatch note: ${dispatchErr?.message ?? dispatchErr}`);
+                }
+                break;
+              } catch (err) {
+                lastErr = err;
+                const msg = err?.message ?? String(err);
+                core.info(`Direct merge attempt ${attempt} deferred: ${msg}`);
+
+                // If branch protection requires external status checks to finish first, enable GitHub Auto-Merge
+                if (attempt === 3 || msg.includes("Required status check") || msg.includes("not mergeable")) {
+                  try {
+                    await github.graphql(
+                      `mutation($prId: ID!) {
+                        enablePullRequestAutoMerge(input: { pullRequestId: $prId, mergeMethod: MERGE }) {
+                          pullRequest { number }
+                        }
+                      }`,
+                      { prId: freshPr.node_id }
+                    );
+                    core.info(`Enabled GitHub Auto-Merge on PR #${pr.number}; it will merge as soon as required checks finish.`);
+                    return;
+                  } catch (gqlErr) {
+                    core.info(`Auto-merge GraphQL fallback unavailable: ${gqlErr?.message ?? gqlErr}`);
+                  }
+                }
+                await sleep(5000);
+              }
+            }
+
+            if (!merged) {
+              core.setFailed(`Could not automatically merge PR #${pr.number}: ${lastErr?.message ?? "unknown error"}`);
+            }
+
+      - name: Write Integration Summary
+        if: always()
+        run: |
+          {
+            echo "## Feature Integration Report"
+            echo ""
+            echo "| Field | Value |"
+            echo "|---|---|"
+            echo "| Feature Branch | \`${{ steps.target.outputs.branch }}\` |"
+            echo "| Commits Ahead / Behind | \`${{ steps.sync.outputs.ahead || 0 }}\` ahead / \`${{ steps.sync.outputs.behind || 0 }}\` behind |"
+            echo "| Sync Result | \`${{ steps.sync.outputs.status || 'failed' }}\` |"
+            echo "| Validation | \`${{ steps.verify.outcome || 'skipped' }}\` |"
+            echo "| PR / Merge | \`${{ steps.pr_step.outcome || 'skipped' }}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"

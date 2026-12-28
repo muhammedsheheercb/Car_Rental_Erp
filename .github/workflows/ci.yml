@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - feat/shammas
+      - feat/sheheer
+      - feat/vivek
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Lint, Typecheck, Test & Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint (Biome)
+        id: lint
+        run: pnpm run lint
+
+      - name: Typecheck (TypeScript)
+        id: typecheck
+        run: pnpm run typecheck
+
+      - name: Unit & Integration Tests (Vitest)
+        id: test
+        run: pnpm test
+
+      - name: Production Build (Next.js + OpenNext Cloudflare)
+        id: build
+        env:
+          SKIP_ENV_VALIDATION: "1"
+        run: pnpm run cf:build
+
+      - name: Write CI Summary
+        if: always()
+        run: |
+          {
+            echo "## CI Validation Report"
+            echo ""
+            echo "| Check | Outcome |"
+            echo "|---|---|"
+            echo "| Branch | \`${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}\` |"
+            echo "| Commit | \`${GITHUB_SHA::7}\` |"
+            echo "| Lint | \`${{ steps.lint.outcome }}\` |"
+            echo "| Typecheck | \`${{ steps.typecheck.outcome }}\` |"
+            echo "| Tests | \`${{ steps.test.outcome }}\` |"
+            echo "| Build | \`${{ steps.build.outcome }}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"

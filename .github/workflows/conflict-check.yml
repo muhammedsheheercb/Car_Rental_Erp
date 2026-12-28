@@ -1,0 +1,100 @@
+name: Conflict Check on Open Feature PRs
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: conflict-check-main
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  check-open-prs:
+    name: Check Open Feature PRs Against Latest main
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Inspect open PRs targeting main
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const featureBranches = new Set(["feat/shammas", "feat/sheheer", "feat/vivek"]);
+            const { data: prs } = await github.rest.pulls.list({
+              owner,
+              repo,
+              state: "open",
+              base: "main",
+            });
+
+            const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+            const rows = [];
+
+            for (const pr of prs) {
+              if (!featureBranches.has(pr.head.ref)) continue;
+
+              let detail = pr;
+              for (let i = 0; i < 4; i++) {
+                const { data } = await github.rest.pulls.get({
+                  owner,
+                  repo,
+                  pull_number: pr.number,
+                });
+                detail = data;
+                if (detail.mergeable !== null) break;
+                await sleep(3000);
+              }
+
+              const hasConflict = detail.mergeable === false || detail.mergeable_state === "dirty";
+              rows.push(`| #${detail.number} | \`${detail.head.ref}\` | \`${detail.mergeable_state}\` | ${hasConflict ? "Conflict" : "Clean"} |`);
+
+              if (hasConflict) {
+                try {
+                  await github.rest.issues.getLabel({ owner, repo, name: "merge-conflict" });
+                } catch {
+                  await github.rest.issues.createLabel({
+                    owner,
+                    repo,
+                    name: "merge-conflict",
+                    color: "d93f0b",
+                    description: "Unresolved merge conflict with main",
+                  });
+                }
+                await github.rest.issues.addLabels({
+                  owner,
+                  repo,
+                  issue_number: detail.number,
+                  labels: ["merge-conflict"],
+                });
+                await github.rest.issues.createComment({
+                  owner,
+                  repo,
+                  issue_number: detail.number,
+                  body: [
+                    `### Conflict Alert After \`main\` Update`,
+                    "",
+                    `A new commit on \`main\` (\`${context.sha.slice(0, 7)}\`) created a merge conflict with \`${detail.head.ref}\`.`,
+                    "Please merge `origin/main` into your branch locally, resolve conflicts, run tests, and push to resume automatic integration.",
+                  ].join("\n"),
+                });
+              }
+            }
+
+            if (rows.length) {
+              await core.summary
+                .addHeading("Open Feature PR Conflict Check", 2)
+                .addRaw(["| PR | Branch | Mergeable State | Status |", "|---|---|---|---|", ...rows].join("\n"))
+                .write();
+            } else {
+              await core.summary
+                .addHeading("Open Feature PR Conflict Check", 2)
+                .addRaw("No open feature PRs targeting `main`.")
+                .write();
+            }
