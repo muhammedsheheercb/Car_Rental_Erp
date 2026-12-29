@@ -25,32 +25,39 @@ export async function OperationsLinks({
   counts?: Partial<Record<keyof typeof operationViews, number>>;
 }) {
   const t = await getTranslations("operations");
+  const views = Object.keys(operationViews) as Array<keyof typeof operationViews>;
+
   return (
     <nav
       aria-label={t("navLabel")}
-      className="flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--edge)] bg-[var(--surface)] p-2 shadow-[0_2px_10px_rgba(15,23,42,0.03)]"
+      className="grid grid-cols-2 gap-2 rounded-2xl border border-[var(--edge)] bg-[var(--surface)] p-2 shadow-[0_2px_10px_rgba(15,23,42,0.03)] md:flex md:flex-wrap md:items-center"
     >
-      {(Object.keys(operationViews) as Array<keyof typeof operationViews>).map((view) => {
+      {views.map((view, idx) => {
         const count = counts?.[view];
         const isOverdueAlert = view === "late-car" && (count ?? 0) > 0;
+        const isOddLast = views.length % 2 === 1 && idx === views.length - 1;
         return (
           <Link
             key={view}
             href={`/${locale}/operations/${view}` as never}
-            className={`inline-flex min-h-9 items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors sm:text-[13px] ${
+            className={`flex min-h-10 min-w-0 items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-[11.5px] font-medium leading-tight transition-colors sm:px-3 sm:text-xs md:min-h-9 md:justify-start md:py-1.5 md:text-[13px] ${
+              isOddLast ? "col-span-2 md:col-span-1" : ""
+            } ${
               isOverdueAlert
                 ? "border-red-200 bg-red-50 text-red-700 hover:border-red-300 hover:bg-red-100/70"
                 : "border-[var(--edge)] bg-[var(--raised)] text-[#1E293B] hover:border-[#C89B4B] hover:bg-white hover:text-[#0F172A]"
             }`}
           >
-            <span
-              aria-hidden="true"
-              className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotColors[view]}`}
-            />
-            <span className="whitespace-nowrap">{t(view)}</span>
+            <span className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+              <span
+                aria-hidden="true"
+                className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotColors[view]}`}
+              />
+              <span className="min-w-0 break-words md:whitespace-nowrap">{t(view)}</span>
+            </span>
             {count !== undefined && (
               <span
-                className={`rounded-md px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums leading-none ${
+                className={`shrink-0 rounded-md px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums leading-none ${
                   isOverdueAlert
                     ? "bg-red-600 text-white"
                     : "border border-[var(--edge)] bg-white text-[#475569]"
