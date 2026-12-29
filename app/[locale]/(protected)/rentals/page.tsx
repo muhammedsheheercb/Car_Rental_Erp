@@ -364,95 +364,287 @@ export default async function RentalsPage({
         )}
       </div>
       <OperationsLinks locale={locale} />
-      <section className="overflow-hidden rounded-2xl border border-[var(--edge)] bg-[var(--surface)]">
-        <div className="border-b border-[var(--edge)] p-4">
-          <h2 className="font-semibold">{tRentals("bookingsHeading")}</h2>
+      <section className="overflow-hidden rounded-2xl border border-[var(--edge)] bg-[var(--surface)] shadow-[0_6px_24px_rgba(15,23,42,0.04)]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--edge)] px-4 py-3.5 sm:px-5 sm:py-4">
+          <h2 className="text-base font-semibold text-[#0F172A]">{tRentals("bookingsHeading")}</h2>
+          <span className="rounded-full border border-[var(--edge)] bg-[var(--raised)] px-2.5 py-0.5 font-mono text-xs font-semibold tabular-nums text-[#475569]">
+            {total}
+          </span>
         </div>
         <BookingsControls total={total} branches={branchRows} />
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[66rem] text-start text-sm">
-            <thead className="bg-[var(--raised)] text-[var(--muted)]">
-              <tr>
-                <th className="p-3 text-start">{tRentals("agreementCol")}</th>
-                <th className="p-3 text-start">{tCommon("customer")}</th>
-                <th className="p-3 text-start">{tCommon("vehicle")}</th>
-                <th className="p-3 text-start">{tCommon("branch")}</th>
-                <th className="p-3 text-start">{tRentals("periodCol")}</th>
-                <th className="p-3 text-center">{tCommon("status")}</th>
-                <th className="p-3 text-end">{tCommon("total")}</th>
-                <th className="p-3 text-center">{tCommon("actions")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {recent.map((r) => (
-                <tr key={r.id} className="border-t border-[var(--edge)] hover:bg-white/5">
-                  <td className="p-3 font-medium">
+
+        {/* Mobile & Tablet Booking Cards (Zero Horizontal Scroll) */}
+        <div className="space-y-3 bg-[#F1F5F9] p-3 lg:hidden">
+          {recent.map((r) => {
+            const statusStyle =
+              r.status === "ACTIVE"
+                ? {
+                    pill: "border-emerald-200 bg-emerald-50 text-emerald-800",
+                    dot: "bg-emerald-600",
+                    accent: "border-s-emerald-600",
+                  }
+                : r.status === "RESERVED"
+                  ? {
+                      pill: "border-sky-200 bg-sky-50 text-sky-800",
+                      dot: "bg-sky-600",
+                      accent: "border-s-sky-500",
+                    }
+                  : r.status === "RETURNED"
+                    ? {
+                        pill: "border-slate-200 bg-slate-100 text-slate-700",
+                        dot: "bg-slate-500",
+                        accent: "border-s-slate-400",
+                      }
+                    : {
+                        pill: "border-red-200 bg-red-50 text-red-700",
+                        dot: "bg-red-500",
+                        accent: "border-s-red-500",
+                      };
+            const startLabel = r.startsAt.toLocaleString("en-GB", {
+              timeZone: "Asia/Muscat",
+              day: "2-digit",
+              month: "short",
+              hour: "2-digit",
+              minute: "2-digit",
+              hour12: false,
+            });
+            const endLabel = r.expectedReturnAt.toLocaleString("en-GB", {
+              timeZone: "Asia/Muscat",
+              day: "2-digit",
+              month: "short",
+              hour: "2-digit",
+              minute: "2-digit",
+              hour12: false,
+            });
+            return (
+              <article
+                key={r.id}
+                className={`space-y-3 rounded-xl border border-s-4 border-[var(--edge)] ${statusStyle.accent} bg-white p-3.5 shadow-[0_2px_8px_rgba(15,23,42,0.06)]`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
                     <Link
                       href={`/${locale}/rentals/${r.id}` as never}
-                      className="text-[var(--accent)] underline"
+                      className="block truncate font-mono text-xs font-bold text-[#8A6830] hover:underline"
                     >
                       {r.agreement}
                     </Link>
-                  </td>
-                  <td className="p-3">
-                    <p>{r.customer}</p>
-                    <p className="text-xs text-[var(--muted)]">{r.customerMobile}</p>
-                  </td>
-                  <td className="p-3">
-                    <p>{r.vehicle}</p>
-                    <p className="font-mono text-xs text-[var(--muted)]">{r.registration}</p>
-                  </td>
-                  <td className="p-3 text-xs">{r.branchName}</td>
-                  <td className="p-3 text-xs text-[var(--muted)]">
-                    {r.startsAt.toLocaleString("en-GB", { timeZone: "Asia/Muscat" })} –{" "}
-                    {r.expectedReturnAt.toLocaleString("en-GB", { timeZone: "Asia/Muscat" })}
-                  </td>
-                  <td className="p-3 text-center">
+                    <p className="mt-0.5 truncate text-sm font-semibold text-[#0F172A]">
+                      {r.customer}
+                    </p>
+                    <p className="truncate text-xs text-[var(--muted)]">{r.customerMobile}</p>
+                  </div>
+                  <span
+                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${statusStyle.pill}`}
+                  >
                     <span
-                      className={`inline-flex rounded-full px-2.5 py-0.5 text-xs ${
-                        r.status === "ACTIVE"
-                          ? "bg-red-500/20 text-red-100"
-                          : r.status === "RESERVED"
-                            ? "bg-amber-400/20 text-amber-100"
-                            : r.status === "RETURNED"
-                              ? "bg-emerald-400/15 text-emerald-200"
-                              : "bg-white/10 text-[var(--muted)]"
-                      }`}
-                    >
-                      {translateStatus(tStatus, r.status)}
-                    </span>
-                  </td>
-                  <td className="p-3 text-end font-mono">{formatOMR(r.total)}</td>
-                  <td className="p-3 text-center">
-                    <BookingRowActions
-                      locale={locale}
-                      booking={{
-                        id: r.id,
-                        agreement: r.agreement,
-                        status: r.status,
-                        startsAtIso: r.startsAt.toISOString(),
-                        pricingPeriod: r.pricingPeriod,
-                        rentDuration: r.rentDuration,
-                        pickupBranchId: r.pickupBranchId,
-                        returnBranchId: r.returnBranchId,
-                        pickupOdometerKm: r.pickupOdometerKm ?? r.vehicleOdometerKm,
-                        freeKm: r.freeKm,
-                        openKm: r.openKm,
-                        notes: r.notes ?? "",
-                        vehicleLabel: `${r.vehicle} (${r.registration})`,
-                        customerName: r.customer,
-                      }}
-                      branches={branchRows}
-                      canUpdate={can(identity, "rentals", "update", r.branchId)}
-                      canDelete={can(identity, "rentals", "delete", r.branchId)}
-                      canPrint={can(identity, "rentals", "print", r.branchId)}
+                      aria-hidden="true"
+                      className={`h-1.5 w-1.5 rounded-full ${statusStyle.dot}`}
                     />
-                  </td>
-                </tr>
-              ))}
+                    {translateStatus(tStatus, r.status)}
+                  </span>
+                </div>
+
+                <div className="space-y-2 rounded-xl border border-[var(--edge)] bg-[var(--raised)] p-2.5 text-xs">
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="min-w-0">
+                      <p className="text-[10.5px] font-medium text-[var(--muted)]">
+                        {tCommon("vehicle")}
+                      </p>
+                      <p className="mt-0.5 truncate font-semibold text-[#0F172A]">{r.vehicle}</p>
+                      <p className="truncate font-mono text-[11px] text-[var(--muted)]">
+                        {r.registration}
+                      </p>
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[10.5px] font-medium text-[var(--muted)]">
+                        {tCommon("branch")}
+                      </p>
+                      <p className="mt-0.5 truncate font-semibold text-[#0F172A]">{r.branchName}</p>
+                    </div>
+                  </div>
+                  <div className="border-t border-[var(--edge)] pt-2">
+                    <p className="text-[10.5px] font-medium text-[var(--muted)]">
+                      {tRentals("periodCol")}
+                    </p>
+                    <p className="mt-0.5 font-medium tabular-nums text-[#0F172A]">
+                      {startLabel} <span className="text-[var(--muted)]">→</span> {endLabel}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--edge)] pt-2.5">
+                  <div>
+                    <p className="text-[10.5px] font-medium text-[var(--muted)]">
+                      {tCommon("total")}
+                    </p>
+                    <p className="font-mono text-sm font-bold tabular-nums text-[#0F172A]">
+                      {formatOMR(r.total)}
+                    </p>
+                  </div>
+                  <BookingRowActions
+                    locale={locale}
+                    align="end"
+                    booking={{
+                      id: r.id,
+                      agreement: r.agreement,
+                      status: r.status,
+                      startsAtIso: r.startsAt.toISOString(),
+                      pricingPeriod: r.pricingPeriod,
+                      rentDuration: r.rentDuration,
+                      pickupBranchId: r.pickupBranchId,
+                      returnBranchId: r.returnBranchId,
+                      pickupOdometerKm: r.pickupOdometerKm ?? r.vehicleOdometerKm,
+                      freeKm: r.freeKm,
+                      openKm: r.openKm,
+                      notes: r.notes ?? "",
+                      vehicleLabel: `${r.vehicle} (${r.registration})`,
+                      customerName: r.customer,
+                    }}
+                    branches={branchRows}
+                    canUpdate={can(identity, "rentals", "update", r.branchId)}
+                    canDelete={can(identity, "rentals", "delete", r.branchId)}
+                    canPrint={can(identity, "rentals", "print", r.branchId)}
+                  />
+                </div>
+              </article>
+            );
+          })}
+          {recent.length === 0 && (
+            <div className="rounded-xl border border-[var(--edge)] bg-white p-8 text-center text-sm text-[var(--muted)]">
+              {tRentals("noBookings")}
+            </div>
+          )}
+        </div>
+
+        {/* Desktop Table */}
+        <div className="hidden overflow-x-auto lg:block">
+          <table className="w-full text-start text-sm">
+            <thead className="border-b border-[var(--edge)] bg-[var(--raised)] text-[10.5px] font-bold uppercase tracking-[0.08em] text-[var(--muted)]">
+              <tr>
+                <th className="px-4 py-3 text-start">{tRentals("agreementCol")}</th>
+                <th className="px-3 py-3 text-start">{tCommon("customer")}</th>
+                <th className="px-3 py-3 text-start">{tCommon("vehicle")}</th>
+                <th className="px-3 py-3 text-start">{tCommon("branch")}</th>
+                <th className="px-3 py-3 text-start">{tRentals("periodCol")}</th>
+                <th className="px-3 py-3 text-center">{tCommon("status")}</th>
+                <th className="px-3 py-3 text-end">{tCommon("total")}</th>
+                <th className="px-4 py-3 text-end">{tCommon("actions")}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--edge)]">
+              {recent.map((r) => {
+                const statusStyle =
+                  r.status === "ACTIVE"
+                    ? {
+                        pill: "border-emerald-200 bg-emerald-50 text-emerald-800",
+                        dot: "bg-emerald-600",
+                      }
+                    : r.status === "RESERVED"
+                      ? {
+                          pill: "border-sky-200 bg-sky-50 text-sky-800",
+                          dot: "bg-sky-600",
+                        }
+                      : r.status === "RETURNED"
+                        ? {
+                            pill: "border-slate-200 bg-slate-100 text-slate-700",
+                            dot: "bg-slate-500",
+                          }
+                        : {
+                            pill: "border-red-200 bg-red-50 text-red-700",
+                            dot: "bg-red-500",
+                          };
+                const startLabel = r.startsAt.toLocaleString("en-GB", {
+                  timeZone: "Asia/Muscat",
+                  day: "2-digit",
+                  month: "short",
+                  year: "numeric",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                  hour12: false,
+                });
+                const endLabel = r.expectedReturnAt.toLocaleString("en-GB", {
+                  timeZone: "Asia/Muscat",
+                  day: "2-digit",
+                  month: "short",
+                  year: "numeric",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                  hour12: false,
+                });
+                return (
+                  <tr key={r.id} className="transition-colors hover:bg-[#FAF8F4]">
+                    <td className="whitespace-nowrap px-4 py-3.5">
+                      <Link
+                        href={`/${locale}/rentals/${r.id}` as never}
+                        className="font-mono text-xs font-bold text-[#8A6830] hover:underline"
+                      >
+                        {r.agreement}
+                      </Link>
+                    </td>
+                    <td className="px-3 py-3.5">
+                      <p className="font-semibold text-[#0F172A]">{r.customer}</p>
+                      <p className="text-xs text-[var(--muted)]">{r.customerMobile}</p>
+                    </td>
+                    <td className="px-3 py-3.5">
+                      <p className="font-medium text-[#0F172A]">{r.vehicle}</p>
+                      <span className="mt-0.5 inline-block rounded bg-[#F4F1EA] px-1.5 py-0.5 font-mono text-[10.5px] text-[#475569]">
+                        {r.registration}
+                      </span>
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-3.5 text-xs font-medium text-[#334155]">
+                      {r.branchName}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-3.5 text-xs tabular-nums">
+                      <p className="font-medium text-[#0F172A]">{startLabel}</p>
+                      <p className="text-[11px] text-[var(--muted)]">→ {endLabel}</p>
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-3.5 text-center">
+                      <span
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${statusStyle.pill}`}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={`h-1.5 w-1.5 rounded-full ${statusStyle.dot}`}
+                        />
+                        {translateStatus(tStatus, r.status)}
+                      </span>
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-3.5 text-end font-mono text-sm font-semibold tabular-nums text-[#0F172A]">
+                      {formatOMR(r.total)}
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <BookingRowActions
+                        locale={locale}
+                        align="end"
+                        booking={{
+                          id: r.id,
+                          agreement: r.agreement,
+                          status: r.status,
+                          startsAtIso: r.startsAt.toISOString(),
+                          pricingPeriod: r.pricingPeriod,
+                          rentDuration: r.rentDuration,
+                          pickupBranchId: r.pickupBranchId,
+                          returnBranchId: r.returnBranchId,
+                          pickupOdometerKm: r.pickupOdometerKm ?? r.vehicleOdometerKm,
+                          freeKm: r.freeKm,
+                          openKm: r.openKm,
+                          notes: r.notes ?? "",
+                          vehicleLabel: `${r.vehicle} (${r.registration})`,
+                          customerName: r.customer,
+                        }}
+                        branches={branchRows}
+                        canUpdate={can(identity, "rentals", "update", r.branchId)}
+                        canDelete={can(identity, "rentals", "delete", r.branchId)}
+                        canPrint={can(identity, "rentals", "print", r.branchId)}
+                      />
+                    </td>
+                  </tr>
+                );
+              })}
               {recent.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="p-8 text-center text-[var(--muted)]">
+                  <td colSpan={8} className="p-8 text-center text-sm text-[var(--muted)]">
                     {tRentals("noBookings")}
                   </td>
                 </tr>
@@ -460,30 +652,33 @@ export default async function RentalsPage({
             </tbody>
           </table>
         </div>
+
         {total > PAGE_SIZE && (
           <nav
             aria-label={tRentals("bookingsHeading")}
-            className="flex items-center justify-end gap-3 border-t border-[var(--edge)] p-4 text-sm"
+            className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--edge)] bg-[#FAFBFD] px-4 py-3 text-xs sm:px-5 sm:text-sm"
           >
-            {page > 1 && (
-              <Link
-                href={pageHref(page - 1) as never}
-                className="min-h-10 content-center rounded-lg border border-[var(--edge)] px-3"
-              >
-                {tCommon("previous")}
-              </Link>
-            )}
             <span className="text-[var(--muted)]">
               {tCommon("pageOf", { page, total: totalPages })}
             </span>
-            {page < totalPages && (
-              <Link
-                href={pageHref(page + 1) as never}
-                className="min-h-10 content-center rounded-lg border border-[var(--edge)] px-3"
-              >
-                {tCommon("next")}
-              </Link>
-            )}
+            <div className="flex items-center gap-2">
+              {page > 1 && (
+                <Link
+                  href={pageHref(page - 1) as never}
+                  className="inline-flex min-h-9 items-center rounded-lg border border-[var(--edge)] bg-white px-3 font-medium text-[#1E293B] transition-colors hover:border-[#C89B4B]"
+                >
+                  {tCommon("previous")}
+                </Link>
+              )}
+              {page < totalPages && (
+                <Link
+                  href={pageHref(page + 1) as never}
+                  className="inline-flex min-h-9 items-center rounded-lg border border-[var(--edge)] bg-white px-3 font-medium text-[#1E293B] transition-colors hover:border-[#C89B4B]"
+                >
+                  {tCommon("next")}
+                </Link>
+              )}
+            </div>
           </nav>
         )}
       </section>
