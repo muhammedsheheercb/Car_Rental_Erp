@@ -3,6 +3,7 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState, useTransition } from "react";
+import { IconSelect } from "@/components/icon-select";
 import { InlineLoadingBar } from "@/components/loading-ui";
 import { translateStatus } from "@/lib/i18n-helpers";
 import {
@@ -50,6 +51,148 @@ function FilterSlidersIcon() {
       <path d="M3 5h14M6 10h8M8.5 15h3" />
     </svg>
   );
+}
+
+function AllStatusesIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-3.5 w-3.5 shrink-0 text-[#64748B]"
+    >
+      <path d="M4 7h16M4 12h16M4 17h10" />
+    </svg>
+  );
+}
+
+function ReservedStatusIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.9}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-3.5 w-3.5 shrink-0 text-sky-600"
+    >
+      <rect x="3.5" y="4.5" width="17" height="16" rx="2" />
+      <path d="M8 2.5v4M16 2.5v4M3.5 9.5h17" />
+    </svg>
+  );
+}
+
+function ActiveStatusIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.9}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-3.5 w-3.5 shrink-0 text-emerald-600"
+    >
+      <circle cx="12" cy="12" r="9" />
+      <path d="m10 8.5 5 3.5-5 3.5v-7Z" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+function ReturnedStatusIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.9}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-3.5 w-3.5 shrink-0 text-slate-600"
+    >
+      <circle cx="12" cy="12" r="9" />
+      <path d="m8.5 12.2 2.3 2.3 4.7-4.8" />
+    </svg>
+  );
+}
+
+function CancelledStatusIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.9}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-3.5 w-3.5 shrink-0 text-red-600"
+    >
+      <circle cx="12" cy="12" r="9" />
+      <path d="m9 9 6 6M15 9l-6 6" />
+    </svg>
+  );
+}
+
+function AllBranchesIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-3.5 w-3.5 shrink-0 text-[#64748B]"
+    >
+      <rect x="3" y="4" width="7" height="16" rx="1" />
+      <rect x="14" y="8" width="7" height="12" rx="1" />
+      <path d="M6.5 8h.01M6.5 12h.01M6.5 16h.01M17.5 12h.01M17.5 16h.01" />
+    </svg>
+  );
+}
+
+function BranchIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-3.5 w-3.5 shrink-0"
+    >
+      <path d="M4 20V6l8-3 8 3v14" />
+      <path d="M9 10h2M13 10h2M9 14h2M13 14h2" />
+      <path d="M10 20v-3h4v3" />
+    </svg>
+  );
+}
+
+function statusIcon(status: (typeof STATUSES)[number]) {
+  switch (status) {
+    case "RESERVED":
+      return <ReservedStatusIcon />;
+    case "ACTIVE":
+      return <ActiveStatusIcon />;
+    case "RETURNED":
+      return <ReturnedStatusIcon />;
+    case "CANCELLED":
+      return <CancelledStatusIcon />;
+    default:
+      return <AllStatusesIcon />;
+  }
 }
 
 export function BookingsControls({ total, branches }: { total: number; branches: BranchOption[] }) {
@@ -171,35 +314,53 @@ export function BookingsControls({ total, branches }: { total: number; branches:
             mobileFiltersOpen ? "grid" : "hidden"
           } grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid lg:flex-[2.2] lg:grid-cols-4`}
         >
-          <label className="min-w-0 text-[11px] font-medium text-[var(--muted)]">
-            {tCommon("status")}
-            <select
-              value={status}
-              onChange={(event) => updateParams({ status: event.target.value })}
-              className={`mt-1 ${inputCls}`}
-            >
-              {STATUSES.map((item) => (
-                <option key={item || "all"} value={item}>
-                  {item ? translateStatus(tStatus, item) : tCommon("allStatuses")}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="min-w-0 text-[11px] font-medium text-[var(--muted)]">
-            {tCommon("branch")}
-            <select
-              value={branch}
-              onChange={(event) => updateParams({ branch: event.target.value })}
-              className={`mt-1 ${inputCls}`}
-            >
-              <option value="">{tCommon("allBranches")}</option>
-              {branches.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name} · {item.code}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="min-w-0 text-[11px] font-medium text-[var(--muted)]">
+            <label htmlFor="bookings-filter-status" className="block">
+              {tCommon("status")}
+            </label>
+            <div className="mt-1">
+              <IconSelect
+                id="bookings-filter-status"
+                name="status"
+                value={status}
+                onChange={(val) => updateParams({ status: val })}
+                placeholder={tCommon("allStatuses")}
+                options={STATUSES.map((item) => ({
+                  value: item,
+                  label: item ? translateStatus(tStatus, item) : tCommon("allStatuses"),
+                  icon: statusIcon(item),
+                }))}
+              />
+            </div>
+          </div>
+          <div className="min-w-0 text-[11px] font-medium text-[var(--muted)]">
+            <label htmlFor="bookings-filter-branch" className="block">
+              {tCommon("branch")}
+            </label>
+            <div className="mt-1">
+              <IconSelect
+                id="bookings-filter-branch"
+                name="branch"
+                value={branch}
+                onChange={(val) => updateParams({ branch: val })}
+                placeholder={tCommon("allBranches")}
+                searchable
+                options={[
+                  {
+                    value: "",
+                    label: tCommon("allBranches"),
+                    icon: <AllBranchesIcon />,
+                  },
+                  ...branches.map((item) => ({
+                    value: item.id,
+                    label: item.name,
+                    sublabel: item.code,
+                    icon: <BranchIcon />,
+                  })),
+                ]}
+              />
+            </div>
+          </div>
           <label className="min-w-0 text-[11px] font-medium text-[var(--muted)]">
             {tCommon("fromDate")}
             <input
