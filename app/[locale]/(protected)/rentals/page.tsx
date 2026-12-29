@@ -60,9 +60,8 @@ export default async function RentalsPage({
   }>;
 }) {
   const [{ locale }, query] = await Promise.all([params, searchParams]);
-  const [identity, t, tRentals, tCommon, tStatus] = await Promise.all([
+  const [identity, tRentals, tCommon, tStatus] = await Promise.all([
     requirePagePermission(locale, "rentals", "read"),
-    getTranslations(),
     getTranslations("rentals"),
     getTranslations("common"),
     getTranslations("status"),
@@ -327,35 +326,44 @@ export default async function RentalsPage({
   };
 
   return (
-    <div className="space-y-8">
-      <div>
-        <p className="text-sm text-[var(--accent)]">{tRentals("eyebrow")}</p>
-        <h1 className="mt-2 text-3xl font-semibold">{t("nav.rentals")}</h1>
-        <p className="mt-2 text-sm text-[var(--muted)]">{tRentals("subtitle")}</p>
+    <div className="space-y-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0">
+          <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#9A7B4F]">
+            {tRentals("eyebrow")}
+          </p>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[#161513] sm:text-3xl">
+            {tRentals("title")}
+          </h1>
+          <p className="mt-1 text-xs text-[var(--muted)] sm:text-sm">{tRentals("subtitle")}</p>
+        </div>
+        {canCreate && (
+          <div className="w-full shrink-0 sm:w-auto sm:pt-1">
+            <RentalBookingForm
+              locale={locale}
+              vehicles={vehicleRows}
+              prices={pricingRows}
+              customers={mergedCustomers}
+              branches={branchRows}
+              defaultBranch={defaultBranch}
+              initialVehicleId={query.vehicleId}
+              initialCustomerId={query.customerId}
+              canOverridePrice={
+                (identity.role === "ADMIN" || identity.role === "SUPER_ADMIN") &&
+                can(identity, "rentals", "override_price")
+              }
+              userName={identity.displayName}
+              reservations={reservedPeriods.map((reservation) => ({
+                ...reservation,
+                startsAt: reservation.startsAt.toISOString(),
+                expectedReturnAt: reservation.expectedReturnAt.toISOString(),
+              }))}
+              latestBookingKey={`${total}:${recent[0]?.id ?? ""}`}
+            />
+          </div>
+        )}
       </div>
       <OperationsLinks locale={locale} />
-      {canCreate && (
-        <RentalBookingForm
-          locale={locale}
-          vehicles={vehicleRows}
-          prices={pricingRows}
-          customers={mergedCustomers}
-          branches={branchRows}
-          defaultBranch={defaultBranch}
-          initialVehicleId={query.vehicleId}
-          initialCustomerId={query.customerId}
-          canOverridePrice={
-            (identity.role === "ADMIN" || identity.role === "SUPER_ADMIN") &&
-            can(identity, "rentals", "override_price")
-          }
-          userName={identity.displayName}
-          reservations={reservedPeriods.map((reservation) => ({
-            ...reservation,
-            startsAt: reservation.startsAt.toISOString(),
-            expectedReturnAt: reservation.expectedReturnAt.toISOString(),
-          }))}
-        />
-      )}
       <section className="overflow-hidden rounded-2xl border border-[var(--edge)] bg-[var(--surface)]">
         <div className="border-b border-[var(--edge)] p-4">
           <h2 className="font-semibold">{tRentals("bookingsHeading")}</h2>
