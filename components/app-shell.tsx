@@ -1,11 +1,11 @@
 import { cookies } from "next/headers";
-import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { canAccessDailyActivity } from "@/features/daily-activity/calculations";
 import { getConciergeShellSummary } from "@/features/dashboard/shell-summary";
 import { formatOMR } from "@/features/rentals/calculations";
 import { can, getIdentity } from "@/lib/auth";
 import { translateStatus } from "@/lib/i18n-helpers";
+import { AttentionNotifications } from "./attention-notifications";
 import { CollapsibleAppShell } from "./collapsible-shell";
 import { ConciergeMobileNav, type ConciergeNavItem, ConciergeSidebarNav } from "./concierge-nav";
 
@@ -44,10 +44,6 @@ export async function AppShell({
         canViewRentals: can(identity, "rentals", "read"),
       }))
     : null;
-
-  const totalAlerts = summary
-    ? summary.lateVehicles + summary.nearService + summary.expiringDocs
-    : 0;
 
   const rawItems: Array<ConciergeNavItem & { module: string; alsoRequires?: string }> = [
     { href: "/dashboard", label: t("overview"), module: "dashboard", group: "operations" },
@@ -133,17 +129,6 @@ export async function AppShell({
     }))
     .filter((group) => group.items.length > 0);
 
-  const alertHref =
-    summary && summary.lateVehicles > 0 && summary.canViewRentals
-      ? `/${locale}/operations/late-car`
-      : summary && summary.expiringDocs > 0 && summary.canViewFleet
-        ? `/${locale}/expiry`
-        : summary && summary.nearService > 0 && summary.canViewFleet
-          ? `/${locale}/near-to-service`
-          : summary?.canViewFleet
-            ? `/${locale}/expiry`
-            : `/${locale}/dashboard`;
-
   const sidebarBody = (
     <>
       {/* Live Executive Summary Card (only metrics the signed-in user is permitted to view) */}
@@ -187,31 +172,22 @@ export async function AppShell({
 
       {/* Categorized Navigation */}
       <ConciergeSidebarNav locale={locale} groups={groups} />
-
-      {/* Attention Required Alert Card */}
-      {summary && (summary.canViewFleet || summary.canViewRentals) && (
-        <Link
-          href={alertHref as never}
-          className={`block rounded-2xl border p-3.5 text-xs transition-colors ${
-            totalAlerts > 0
-              ? "border-red-500/35 bg-red-600/12 text-red-200 hover:bg-red-600/20"
-              : "border-emerald-500/25 bg-emerald-500/10 text-emerald-200 hover:bg-emerald-500/15"
-          }`}
-        >
-          <p className="font-semibold">{tDash("attentionRequired")}</p>
-          <p className="mt-1 leading-relaxed opacity-90">
-            {totalAlerts > 0
-              ? tDash("attentionSummary", {
-                  late: summary.lateVehicles,
-                  service: summary.nearService,
-                  docs: summary.expiringDocs,
-                })
-              : tDash("allClearAlerts")}
-          </p>
-        </Link>
-      )}
     </>
   );
+
+  const mobileNotification = summary ? (
+    <AttentionNotifications
+      locale={locale}
+      variant="mobileHeader"
+      counts={{
+        lateVehicles: summary.lateVehicles,
+        nearService: summary.nearService,
+        expiringDocs: summary.expiringDocs,
+        canViewRentals: summary.canViewRentals,
+        canViewFleet: summary.canViewFleet,
+      }}
+    />
+  ) : null;
 
   const initials = (identity?.displayName ?? "MC")
     .split(/\s+/)
@@ -245,6 +221,7 @@ export async function AppShell({
       locale={locale}
       sidebarBody={sidebarBody}
       sidebarIdentity={sidebarIdentity}
+      mobileNotification={mobileNotification}
       mobileNav={<ConciergeMobileNav locale={locale} items={items} />}
     >
       {children}

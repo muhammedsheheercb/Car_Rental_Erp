@@ -1,6 +1,11 @@
 import { and, asc, count, desc, eq, gte, ilike, inArray, lt, lte, ne, or, sql } from "drizzle-orm";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
+import { AttentionNotifications } from "@/components/attention-notifications";
+import { DashboardBranchFilter } from "@/components/dashboard-branch-filter";
+import { DashboardBranchOperations } from "@/components/dashboard-branch-operations";
+import { DashboardFeaturedFleet } from "@/components/dashboard-featured-fleet";
+import { DashboardMetricsGrid } from "@/components/dashboard-metrics-grid";
 import { OperationsLinks } from "@/components/operations-links";
 import { db } from "@/db/client";
 import {
@@ -87,11 +92,10 @@ export default async function Dashboard({
   searchParams: Promise<{ branch?: string }>;
 }) {
   const { locale } = await params;
-  const [query, user, t, tCommon, tStatus] = await Promise.all([
+  const [query, user, t, tStatus] = await Promise.all([
     searchParams,
     requirePagePermission(locale, "dashboard", "read"),
     getTranslations("dashboard"),
-    getTranslations("common"),
     getTranslations("status"),
   ]);
   const now = new Date();
@@ -369,7 +373,7 @@ export default async function Dashboard({
             sql`case when ${vehicleImages.id} is not null then 0 else 1 end`,
             desc(vehicles.createdAt),
           )
-          .limit(2)
+          .limit(4)
       : Promise.resolve([]),
     canViewFinance
       ? db
@@ -597,16 +601,55 @@ export default async function Dashboard({
 
   const canCreateRental = can(user, "rentals", "create");
 
+  const featuredCards = featuredVehicles.map((car) => {
+    const opStatus = resolveVehicleOperationalStatus({
+      rentalStatus: car.rentalStatus,
+      status: car.status,
+      isActive: car.isActive,
+      operationallyBlocked: Boolean(car.operationallyBlocked),
+    });
+    const statusColor =
+      opStatus === "AVAILABLE"
+        ? "text-emerald-700"
+        : opStatus === "ON_RENT"
+          ? "text-amber-700"
+          : opStatus === "RESERVED"
+            ? "text-sky-700"
+            : "text-[var(--muted)]";
+    const dotColor =
+      opStatus === "AVAILABLE"
+        ? "bg-emerald-600"
+        : opStatus === "ON_RENT"
+          ? "bg-amber-600"
+          : opStatus === "RESERVED"
+            ? "bg-sky-600"
+            : "bg-stone-400";
+    return {
+      id: car.id,
+      brand: car.brand,
+      model: car.model,
+      registration: car.registration,
+      branch: car.branch,
+      number: car.number,
+      imageId: car.imageId,
+      priceLabel:
+        car.dailyRateBaisa != null ? `${formatOMR(car.dailyRateBaisa)} ${t("perDay")}` : car.number,
+      statusLabel: translateStatus(tStatus, opStatus),
+      statusColor,
+      dotColor,
+    };
+  });
+
   return (
     <div className="space-y-6">
-      {/* Signature Showroom Header */}
-      <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
-        <div>
+      {/* Overview Header */}
+      <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
+        <div className="min-w-0">
           <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#9A7B4F]">
-            {t("signatureShowroom")}
+            {t("eyebrow")}
           </p>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[#161513] sm:text-3xl">
-            {t("greeting", { name: user.displayName })}
+            {t("title")}
           </h1>
           <p className="mt-1 text-xs text-[var(--muted)] sm:text-sm">
             {user.role === "SUPER_ADMIN"
@@ -615,178 +658,44 @@ export default async function Dashboard({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          {permittedBranches.length > 1 && (
-            <form key={selectedBranchId || "all"} className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex h-11 items-center rounded-full border border-[var(--edge)] bg-[var(--surface)] px-4 shadow-[0_2px_10px_rgba(22,21,19,0.03)] focus-within:border-[#9A7B4F]">
-                <select
-                  name="branch"
-                  defaultValue={selectedBranchId}
-                  aria-label={tCommon("branch")}
-                  className="cursor-pointer bg-transparent text-xs font-medium text-[#161513] focus:outline-none sm:text-sm"
-                >
-                  <option value="">{tCommon("allPermittedBranches")}</option>
-                  {permittedBranches.map((branch) => (
-                    <option key={branch.id} value={branch.id}>
-                      {branch.name} · {branch.code}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <button
-                type="submit"
-                className="min-h-11 rounded-full border border-[var(--edge)] bg-[var(--surface)] px-4 text-xs font-semibold text-[#161513] shadow-[0_2px_10px_rgba(22,21,19,0.03)] transition-colors hover:border-[#9A7B4F] sm:text-sm"
+        <div className="flex w-full shrink-0 flex-col gap-2 sm:w-auto sm:items-end xl:-mt-9 xl:gap-3">
+          <AttentionNotifications
+            locale={locale}
+            variant="desktop"
+            counts={{
+              lateVehicles: counts.lateVehicles,
+              nearService: counts.nearService,
+              expiringDocs: counts.mulkiyaExpiring + counts.insuranceExpiring,
+              canViewRentals,
+              canViewFleet,
+            }}
+          />
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:justify-end">
+            {permittedBranches.length > 1 && (
+              <DashboardBranchFilter
+                branches={permittedBranches}
+                selectedBranchId={selectedBranchId}
+              />
+            )}
+            {canCreateRental && (
+              <Link
+                href={`/${locale}/rentals` as never}
+                data-keep-light-text
+                className="inline-flex min-h-10 w-full items-center justify-center whitespace-nowrap rounded-xl bg-[#161513] px-4 text-xs font-semibold text-[#FAF8F5] shadow-[0_4px_14px_rgba(22,21,19,0.16)] transition-all hover:bg-[#292623] sm:w-auto sm:text-sm"
               >
-                {tCommon("filter")}
-              </button>
-              {rawBranch && (
-                <Link
-                  href={`/${locale}/dashboard` as never}
-                  className="min-h-11 content-center rounded-full border border-[var(--edge)] bg-[var(--surface)] px-3.5 text-xs font-medium text-[#8A6830] hover:border-[#9A7B4F]"
-                >
-                  {tCommon("clear")}
-                </Link>
-              )}
-            </form>
-          )}
-          {canCreateRental && (
-            <Link
-              href={`/${locale}/rentals` as never}
-              data-keep-light-text
-              className="inline-flex min-h-11 items-center rounded-full bg-[#161513] px-5 text-xs font-semibold text-[#FAF8F5] shadow-[0_6px_18px_rgba(22,21,19,0.16)] transition-all hover:bg-[#292623] sm:text-sm"
-            >
-              {t("newReservation")}
-            </Link>
-          )}
+                {t("newReservation")}
+              </Link>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* Featured Showroom Vehicle Cards (Concept #14 Signature Gallery) */}
+      {/* Compact Featured Vehicle Cards */}
       {canViewFleet &&
-        (featuredVehicles.length > 0 ? (
-          <section className="grid gap-5 md:grid-cols-2">
-            {featuredVehicles.map((car) => {
-              const opStatus = resolveVehicleOperationalStatus({
-                rentalStatus: car.rentalStatus,
-                status: car.status,
-                isActive: car.isActive,
-                operationallyBlocked: Boolean(car.operationallyBlocked),
-              });
-              const statusColor =
-                opStatus === "AVAILABLE"
-                  ? "text-emerald-700"
-                  : opStatus === "ON_RENT"
-                    ? "text-amber-700"
-                    : opStatus === "RESERVED"
-                      ? "text-sky-700"
-                      : "text-[var(--muted)]";
-              const dotColor =
-                opStatus === "AVAILABLE"
-                  ? "bg-emerald-600"
-                  : opStatus === "ON_RENT"
-                    ? "bg-amber-600"
-                    : opStatus === "RESERVED"
-                      ? "bg-sky-600"
-                      : "bg-stone-400";
-              return (
-                <Link
-                  key={car.id}
-                  href={`/${locale}/fleet?q=${encodeURIComponent(car.registration)}` as never}
-                  className="group overflow-hidden rounded-[22px] border border-[var(--edge)] bg-[var(--surface)] shadow-[0_8px_28px_rgba(22,21,19,0.05)] transition-all duration-300 hover:-translate-y-0.5 hover:border-[#CFA968] hover:shadow-[0_14px_34px_rgba(22,21,19,0.09)]"
-                >
-                  <div className="relative h-48 w-full overflow-hidden bg-gradient-to-b from-[#EAE5DB] via-[#F3EFE7] to-[#FAF8F4] sm:h-56">
-                    {car.imageId ? (
-                      /* biome-ignore lint/performance/noImgElement: authenticated private vehicle photo */
-                      <img
-                        src={`/api/vehicle-images/${car.imageId}`}
-                        alt={`${car.brand} ${car.model}`}
-                        className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-                      />
-                    ) : (
-                      <div className="flex h-full w-full flex-col items-center justify-center gap-3 px-8 text-[#9A7B4F]">
-                        <svg
-                          aria-hidden="true"
-                          viewBox="0 0 260 92"
-                          className="h-24 w-full max-w-[260px]"
-                          fill="none"
-                        >
-                          <path
-                            d="M22 64 L36 44 L82 35 L114 21 L176 22 L206 37 L238 44 L242 64 Z"
-                            stroke="#161513"
-                            strokeOpacity="0.28"
-                            strokeWidth="2"
-                            fill="#161513"
-                            fillOpacity="0.05"
-                          />
-                          <path
-                            d="M88 37 L116 26 L170 26 L196 37 Z"
-                            stroke="#9A7B4F"
-                            strokeOpacity="0.45"
-                            strokeWidth="1.5"
-                          />
-                          <circle
-                            cx="72"
-                            cy="66"
-                            r="13"
-                            stroke="#161513"
-                            strokeOpacity="0.35"
-                            strokeWidth="2.2"
-                            fill="#FAF8F4"
-                          />
-                          <circle
-                            cx="194"
-                            cy="66"
-                            r="13"
-                            stroke="#161513"
-                            strokeOpacity="0.35"
-                            strokeWidth="2.2"
-                            fill="#FAF8F4"
-                          />
-                          <line
-                            x1="12"
-                            y1="80"
-                            x2="248"
-                            y2="80"
-                            stroke="#9A7B4F"
-                            strokeOpacity="0.3"
-                            strokeWidth="1.2"
-                          />
-                        </svg>
-                        <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-[#8A8479]">
-                          {car.brand} · {car.registration}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex items-center justify-between gap-4 px-5 py-4 sm:px-6">
-                    <div className="min-w-0">
-                      <h2 className="truncate text-base font-semibold text-[#161513] sm:text-lg">
-                        {car.brand} {car.model}
-                      </h2>
-                      <p className="mt-0.5 truncate font-mono text-xs text-[var(--muted)]">
-                        {car.registration} · {car.branch}
-                      </p>
-                    </div>
-                    <div className="shrink-0 text-end">
-                      <p className="text-sm font-semibold tabular-nums text-[#161513] sm:text-base">
-                        {car.dailyRateBaisa != null
-                          ? `${formatOMR(car.dailyRateBaisa)} ${t("perDay")}`
-                          : car.number}
-                      </p>
-                      <p
-                        className={`mt-0.5 inline-flex items-center gap-1.5 text-xs font-semibold ${statusColor}`}
-                      >
-                        <span aria-hidden="true" className={`h-2 w-2 rounded-full ${dotColor}`} />
-                        {translateStatus(tStatus, opStatus)}
-                      </p>
-                    </div>
-                  </div>
-                </Link>
-              );
-            })}
-          </section>
+        (featuredCards.length > 0 ? (
+          <DashboardFeaturedFleet locale={locale} vehicles={featuredCards} />
         ) : (
-          <section className="rounded-[22px] border border-[var(--edge)] bg-[var(--surface)] p-6 text-sm text-[var(--muted)]">
+          <section className="rounded-2xl border border-[var(--edge)] bg-[var(--surface)] p-5 text-sm text-[var(--muted)]">
             {t("noFeaturedVehicles")}
           </section>
         ))}
@@ -809,70 +718,16 @@ export default async function Dashboard({
         />
       )}
 
-      {/* Signature Lower Split: Branch Operations + 6-Month Revenue Pace */}
+      {/* Lower Split: Branch Operations (Mobile Drill-Down) + 6-Month Revenue Pace */}
       <div className={`grid gap-5 ${canViewFinance ? "xl:grid-cols-[1.55fr_1fr]" : ""}`}>
-        <section className="flex min-w-0 flex-col overflow-hidden rounded-[22px] border border-[var(--edge)] bg-[var(--surface)] shadow-[0_8px_28px_rgba(22,21,19,0.04)]">
-          <div className="flex items-center justify-between gap-2 border-b border-[var(--edge)] px-5 py-4">
-            <h2 className="text-base font-semibold text-[#161513]">{t("branchOperations")}</h2>
-            <span className="text-xs font-semibold text-[#9A7B4F]">
-              {t("activeBranchesBadge", { count: branchSummary.length })}
-            </span>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-start text-xs sm:text-sm">
-              <thead className="border-b border-[var(--edge)] bg-[var(--raised)] text-[10px] uppercase tracking-[0.07em] text-[var(--muted)]">
-                <tr>
-                  <th className="px-4 py-3 text-start font-semibold">{tCommon("branch")}</th>
-                  {canViewFleet && (
-                    <th className="px-2 py-3 text-center font-semibold">{t("available")}</th>
-                  )}
-                  {canViewRentals && (
-                    <>
-                      <th className="px-2 py-3 text-center font-semibold">{t("onRent")}</th>
-                      <th className="px-2 py-3 text-center font-semibold">{t("reserved")}</th>
-                    </>
-                  )}
-                  {canViewFinance && (
-                    <th className="px-4 py-3 text-end font-semibold">{t("revenueCol")}</th>
-                  )}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--edge)]">
-                {branchSummary.map((branch) => (
-                  <tr key={branch.id} className="transition-colors hover:bg-[#FAF8F4]">
-                    <td className="whitespace-nowrap px-4 py-3.5 font-semibold text-[#161513]">
-                      <span>{branch.name}</span>
-                      <span className="ms-1.5 inline-block whitespace-nowrap rounded bg-[#F4F1EA] px-1.5 py-0.5 font-mono text-[10.5px] font-normal text-[var(--muted)]">
-                        {branch.code}
-                      </span>
-                    </td>
-                    {canViewFleet && (
-                      <td className="px-2 py-3.5 text-center tabular-nums">{branch.available}</td>
-                    )}
-                    {canViewRentals && (
-                      <>
-                        <td className="px-2 py-3.5 text-center tabular-nums">{branch.active}</td>
-                        <td className="px-2 py-3.5 text-center tabular-nums">{branch.reserved}</td>
-                      </>
-                    )}
-                    {canViewFinance && (
-                      <td className="whitespace-nowrap px-4 py-3.5 text-end font-semibold tabular-nums text-[#161513]">
-                        {formatOMR(branch.revenueBaisa)}
-                      </td>
-                    )}
-                  </tr>
-                ))}
-                {!branchSummary.length && (
-                  <tr>
-                    <td colSpan={5} className="p-8 text-center text-[var(--muted)]">
-                      {t("noAssignedBranches")}
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </section>
+        <DashboardBranchOperations
+          locale={locale}
+          rows={branchSummary}
+          canViewFleet={canViewFleet}
+          canViewRentals={canViewRentals}
+          canViewFinance={canViewFinance}
+          showFilterLink={permittedBranches.length > 1}
+        />
 
         {/* 6-Month Live Revenue Pace SVG Card */}
         {canViewFinance && (
@@ -970,50 +825,7 @@ export default async function Dashboard({
               </Link>
             )}
           </div>
-          <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
-            {telemetryCards.map((item) => {
-              const cardTone =
-                item.tone === "danger"
-                  ? "border-red-200 bg-red-50/70"
-                  : item.tone === "warn"
-                    ? "border-amber-200 bg-amber-50/60"
-                    : "border-[var(--edge)] bg-[var(--surface)]";
-              const valueTone =
-                item.tone === "danger"
-                  ? "text-red-700"
-                  : item.tone === "warn"
-                    ? "text-amber-800"
-                    : item.tone === "accent"
-                      ? "text-[#8A6830]"
-                      : "text-[#161513]";
-              const content = (
-                <>
-                  <p className="text-xs font-medium leading-snug text-[var(--muted)]">
-                    {item.label}
-                  </p>
-                  <p className={`mt-2 text-lg font-semibold tabular-nums ${valueTone}`}>
-                    {item.value}
-                  </p>
-                </>
-              );
-              return item.href ? (
-                <Link
-                  key={item.label}
-                  href={item.href as never}
-                  className={`flex min-h-[5.5rem] flex-col justify-between rounded-2xl border p-3.5 shadow-[0_2px_10px_rgba(22,21,19,0.03)] transition-all hover:-translate-y-0.5 hover:border-[#CFA968] ${cardTone}`}
-                >
-                  {content}
-                </Link>
-              ) : (
-                <div
-                  key={item.label}
-                  className={`flex min-h-[5.5rem] flex-col justify-between rounded-2xl border p-3.5 shadow-[0_2px_10px_rgba(22,21,19,0.03)] ${cardTone}`}
-                >
-                  {content}
-                </div>
-              );
-            })}
-          </div>
+          <DashboardMetricsGrid metrics={telemetryCards} />
         </section>
       )}
     </div>

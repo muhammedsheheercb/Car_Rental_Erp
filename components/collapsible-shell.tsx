@@ -113,6 +113,7 @@ export function CollapsibleAppShell({
   locale,
   sidebarBody,
   sidebarIdentity,
+  mobileNotification,
   mobileNav,
   children,
 }: {
@@ -120,6 +121,7 @@ export function CollapsibleAppShell({
   locale: string;
   sidebarBody: ReactNode;
   sidebarIdentity: ReactNode;
+  mobileNotification?: ReactNode;
   mobileNav: ReactNode;
   children: ReactNode;
 }) {
@@ -270,19 +272,20 @@ export function CollapsibleAppShell({
         <header
           data-app-ui
           data-dark-surface
-          className="sticky top-0 z-30 flex min-h-15 w-full max-w-[100vw] items-center justify-between gap-2 border-b border-white/10 bg-[#0F1C2E]/96 px-3.5 text-[#F8FAFC] shadow-[0_2px_12px_rgba(15,28,46,0.18)] backdrop-blur sm:px-4 lg:hidden print:hidden"
+          className="sticky top-0 z-30 flex min-h-15 w-full max-w-[100vw] items-center justify-between gap-1 border-b border-white/10 bg-[#0F1C2E]/96 px-2.5 text-[#F8FAFC] shadow-[0_2px_12px_rgba(15,28,46,0.18)] backdrop-blur sm:gap-2 sm:px-4 lg:hidden print:hidden"
         >
           <Link
             href={`/${locale}` as never}
-            className="flex min-w-0 items-center gap-2 truncate text-xs font-bold tracking-[0.14em] text-[#FFFFFF] sm:text-sm sm:tracking-[0.18em]"
+            className="flex min-w-0 items-center gap-2 truncate text-xs font-bold tracking-[0.12em] text-[#FFFFFF] sm:text-sm sm:tracking-[0.18em]"
           >
             <span className="truncate">
               MUSCAT <span className="text-[#E0BD72]">CARS</span>
             </span>
           </Link>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+            {mobileNotification}
             <OperationalFilters direction="down" />
-            <LanguageSwitcher className="rounded-lg border border-[#D8B467]/40 bg-white/[0.06] px-2.5 py-1.5 text-xs font-semibold text-[#F0D394] transition-colors hover:bg-[#D8B467]/20" />
+            <LanguageSwitcher className="rounded-lg border border-[#D8B467]/40 bg-white/[0.06] px-2 py-1.5 text-[11px] font-semibold text-[#F0D394] transition-colors hover:bg-[#D8B467]/20 sm:px-2.5 sm:text-xs" />
             <LogoutButton />
             <button
               type="button"
@@ -291,7 +294,7 @@ export function CollapsibleAppShell({
               aria-controls="mobile-concierge-drawer"
               aria-label={mobileOpen ? t("hideSidebar") : t("showSidebar")}
               title={mobileOpen ? t("hideSidebar") : t("showSidebar")}
-              className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg text-[#FFFFFF] transition active:scale-95 hover:bg-white/10 hover:text-[#F0D394]"
+              className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg text-[#FFFFFF] transition active:scale-95 hover:bg-white/10 hover:text-[#F0D394] sm:h-10 sm:w-10"
             >
               <HamburgerIcon open={mobileOpen} />
             </button>
