@@ -750,8 +750,14 @@
       "createVehicle": "Create vehicle"
     },
     "master": {
-      "eyebrow": "FLEET MASTER",
+      "eyebrow": "FLEET · MASTER",
       "title": "Vehicle brands & models",
+      "subtitle": "Manage manufacturers, active model lists, and standardized fleet catalog entries.",
+      "catalogHeading": "Brand & model catalog",
+      "totalBrands": "Total brands",
+      "activeBrands": "Active brands",
+      "totalModels": "Total models",
+      "moreModels": "+{count} more",
       "searchPlaceholder": "Search brand or model",
       "brand": "Brand",
       "models": "Models",
