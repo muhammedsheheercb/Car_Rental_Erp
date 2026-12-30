@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
+import { ExpiryControls } from "@/components/expiry-controls";
 import { db } from "@/db/client";
 import { branches, vehicleInsurance, vehicleRegistrations, vehicles } from "@/db/schema";
 import { expiryStatus } from "@/features/maintenance/calculations";
@@ -13,6 +14,53 @@ import { isValidIsoDateString } from "@/lib/validation";
 const PAGE_SIZE = 15;
 const UUID_RE = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const EXPIRY_STATUSES = ["Expired", "Expiring Soon", "Valid", "Not configured"] as const;
+
+function expiryBadgeStyle(status: string): { pill: string; accent: string; text: string } {
+  switch (status) {
+    case "Expired":
+      return {
+        pill: "border-rose-200 bg-rose-50 text-rose-700",
+        accent: "border-s-rose-500",
+        text: "text-rose-700",
+      };
+    case "Expiring Soon":
+      return {
+        pill: "border-amber-200 bg-amber-50 text-amber-800",
+        accent: "border-s-amber-500",
+        text: "text-amber-800",
+      };
+    case "Valid":
+      return {
+        pill: "border-emerald-200 bg-emerald-50 text-emerald-800",
+        accent: "border-s-emerald-600",
+        text: "text-emerald-800",
+      };
+    default:
+      return {
+        pill: "border-slate-200 bg-slate-100 text-slate-600",
+        accent: "border-s-slate-400",
+        text: "text-[#64748B]",
+      };
+  }
+}
+
+function WarningTriangleIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.9}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-3.5 w-3.5 shrink-0"
+    >
+      <path d="M8.6 3.5 2.1 15a1.5 1.5 0 0 0 1.3 2.25h13.2a1.5 1.5 0 0 0 1.3-2.25L11.4 3.5a1.6 1.6 0 0 0-2.8 0Z" />
+      <path d="M10 8v3.5M10 14h.01" />
+    </svg>
+  );
+}
 
 export default async function ExpiryPage({
   params,
@@ -99,7 +147,7 @@ export default async function ExpiryPage({
         ? (["insurance"] as const)
         : (["mulkiya", "insurance"] as const);
 
-  const combined = rows
+  const baseItems = rows
     .flatMap((r) =>
       typesToShow.map((type) => {
         const expiryDate = r[type];
@@ -115,7 +163,6 @@ export default async function ExpiryPage({
       }),
     )
     .filter((item) => {
-      if (status && item.status !== status) return false;
       if (from && (!item.expiryDate || item.expiryDate < from)) return false;
       if (to && (!item.expiryDate || item.expiryDate > to)) return false;
       if (
@@ -129,209 +176,338 @@ export default async function ExpiryPage({
     })
     .sort((a, b) => (a.daysRemaining ?? Infinity) - (b.daysRemaining ?? Infinity));
 
+  const expiredCount = baseItems.filter((i) => i.status === "Expired").length;
+  const expiringSoonCount = baseItems.filter((i) => i.status === "Expiring Soon").length;
+  const validCount = baseItems.filter((i) => i.status === "Valid").length;
+  const notConfiguredCount = baseItems.filter((i) => i.status === "Not configured").length;
+
+  const combined = status ? baseItems.filter((i) => i.status === status) : baseItems;
   const total = combined.length;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
-  const shown = combined.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+  const offset = (safePage - 1) * PAGE_SIZE;
+  const shown = combined.slice(offset, offset + PAGE_SIZE);
 
-  const pageHref = (nextPage: number) => {
+  const buildHref = (overrides: { status?: string; page?: number }) => {
     const p = new URLSearchParams();
     if (q) p.set("q", q);
-    if (status) p.set("status", status);
+    const nextStatus = overrides.status !== undefined ? overrides.status : status;
+    if (nextStatus) p.set("status", nextStatus);
     if (branchFilter) p.set("branch", branchFilter);
     if (docType !== "all") p.set("docType", docType);
     if (from) p.set("from", from);
     if (to) p.set("to", to);
-    p.set("page", String(nextPage));
-    return `/${locale}/expiry?${p.toString()}`;
+    if (overrides.page && overrides.page > 1) p.set("page", String(overrides.page));
+    return `/${locale}/expiry${p.size ? `?${p.toString()}` : ""}`;
   };
 
+  const statusPills = [
+    { key: "", label: tExpiry("filterAll"), count: baseItems.length },
+    { key: "Expired", label: translateStatus(tStatus, "Expired"), count: expiredCount },
+    {
+      key: "Expiring Soon",
+      label: translateStatus(tStatus, "Expiring Soon"),
+      count: expiringSoonCount,
+    },
+    { key: "Valid", label: translateStatus(tStatus, "Valid"), count: validCount },
+    ...(notConfiguredCount > 0
+      ? [
+          {
+            key: "Not configured",
+            label: translateStatus(tStatus, "Not configured"),
+            count: notConfiguredCount,
+          },
+        ]
+      : []),
+  ];
+
   return (
-    <div className="space-y-6">
-      <div>
-        <p className="text-sm text-[var(--accent)]">{tExpiry("eyebrow")}</p>
-        <h1 className="mt-2 text-3xl font-semibold">{tExpiry("title")}</h1>
-        <p className="mt-2 text-sm text-[var(--muted)]">
-          {tExpiry("subtitle", {
-            today: formatOmanDateTime(now).slice(0, 10),
-            days: policy.expirySoonDays,
-          })}
-        </p>
+    <div className="space-y-5">
+      {/* Header */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0">
+          <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#9A7B4F]">
+            {tExpiry("eyebrow")}
+          </p>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[#0F172A] sm:text-3xl">
+            {tExpiry("title")}
+          </h1>
+          <p className="mt-1 text-xs text-[var(--muted)] sm:text-sm">
+            {tExpiry("subtitle", {
+              today: formatOmanDateTime(now).slice(0, 10),
+              days: policy.expirySoonDays,
+            })}
+          </p>
+        </div>
+
+        <Link
+          href={`/${locale}/fleet` as never}
+          className="inline-flex min-h-10 w-full shrink-0 items-center justify-center rounded-xl border border-[var(--edge)] bg-white px-4 text-xs font-semibold text-[#1E293B] shadow-[0_1px_3px_rgba(15,23,42,0.04)] transition-colors hover:border-[#C89B4B] hover:text-[#0F172A] sm:w-auto sm:text-sm"
+        >
+          {tFleet("title")}
+        </Link>
       </div>
 
-      <form
-        key={`${q}|${status}|${branchFilter}|${docType}|${from}|${to}`}
-        className="grid gap-3 rounded-2xl border border-[var(--edge)] bg-[var(--surface)] p-4 sm:grid-cols-2 lg:grid-cols-4"
-      >
-        <label className="text-xs text-[var(--muted)]">
-          {tCommon("search")}
-          <input
-            name="q"
-            maxLength={120}
-            className="mt-1 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-[var(--raised)] px-3 text-sm text-[var(--ink)]"
-            defaultValue={q}
-            placeholder={tExpiry("searchPlaceholder")}
-            aria-label={tCommon("search")}
-          />
-        </label>
-        <label className="text-xs text-[var(--muted)]">
-          {tCommon("branch")}
-          <select
-            name="branch"
-            defaultValue={branchFilter}
-            aria-label={tCommon("branch")}
-            className="mt-1 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-[var(--raised)] px-3 text-sm text-[var(--ink)]"
-          >
-            <option value="">{tCommon("allBranches")}</option>
-            {branchOptions.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name} · {b.code}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="text-xs text-[var(--muted)]">
-          {tExpiry("documentType")}
-          <select
-            name="docType"
-            defaultValue={docType}
-            aria-label={tExpiry("documentType")}
-            className="mt-1 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-[var(--raised)] px-3 text-sm text-[var(--ink)]"
-          >
-            <option value="all">{tCommon("allDocuments")}</option>
-            <option value="mulkiya">{tFleet("mulkiya")}</option>
-            <option value="insurance">{tFleet("insurance")}</option>
-          </select>
-        </label>
-        <label className="text-xs text-[var(--muted)]">
-          {tExpiry("expiryStatus")}
-          <select
-            name="status"
-            defaultValue={status}
-            aria-label={tExpiry("expiryStatus")}
-            className="mt-1 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-[var(--raised)] px-3 text-sm text-[var(--ink)]"
-          >
-            <option value="">{tCommon("allStatuses")}</option>
-            {["Expired", "Expiring Soon", "Valid", "Not configured"].map((s) => (
-              <option key={s} value={s}>
-                {translateStatus(tStatus, s)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="text-xs text-[var(--muted)]">
-          {tExpiry("expiryFrom")}
-          <input
-            type="date"
-            name="from"
-            defaultValue={from}
-            className="mt-1 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-[var(--raised)] px-3 text-sm text-[var(--ink)]"
-          />
-        </label>
-        <label className="text-xs text-[var(--muted)]">
-          {tExpiry("expiryTo")}
-          <input
-            type="date"
-            name="to"
-            defaultValue={to}
-            className="mt-1 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-[var(--raised)] px-3 text-sm text-[var(--ink)]"
-          />
-        </label>
-        <div className="flex items-end gap-2 sm:col-span-2">
-          <button
-            type="submit"
-            className="min-h-11 flex-1 rounded-lg bg-[var(--accent)] px-4 text-sm font-semibold text-black"
-          >
-            {tCommon("searchFilter")}
-          </button>
-          {(q || status || branchFilter || docType !== "all" || from || to) && (
-            <Link
-              href={`/${locale}/expiry` as never}
-              className="min-h-11 content-center rounded-lg border border-[var(--edge)] px-3 text-sm text-[var(--accent)]"
-            >
-              {tCommon("clear")}
-            </Link>
-          )}
+      {/* 4 Compact KPI Summary Cards */}
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
+        <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#DCE4EE] bg-[#F4F7FB] px-3.5 py-3 sm:px-4 sm:py-3.5">
+          <span className="text-xs font-medium text-[#475569]">{tExpiry("totalDocs")}</span>
+          <span className="text-base font-bold tabular-nums text-[#0F172A] sm:text-lg">
+            {baseItems.length}
+          </span>
         </div>
-      </form>
 
-      <p className="text-sm text-[var(--muted)]">{tExpiry("recordsCount", { count: total })}</p>
+        <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#F5C6CE] bg-[#FFF1F3] px-3.5 py-3 sm:px-4 sm:py-3.5">
+          <span className="text-xs font-medium text-[#B91C1C]">
+            {translateStatus(tStatus, "Expired")}
+          </span>
+          <span className="text-base font-bold tabular-nums text-[#B91C1C] sm:text-lg">
+            {expiredCount}
+          </span>
+        </div>
 
-      <div className="overflow-x-auto rounded-2xl border border-[var(--edge)] bg-[var(--surface)]">
-        <table className="w-full min-w-[48rem] text-start text-sm">
-          <thead className="bg-[var(--raised)] text-[var(--muted)]">
-            <tr>
-              {[
-                tCommon("vehicle"),
-                tCommon("registration"),
-                tExpiry("documentCol"),
-                tExpiry("expiryDateCol"),
-                tExpiry("daysRemainingCol"),
-                tCommon("branch"),
-                tCommon("status"),
-              ].map((h) => (
-                <th className="p-3 text-start text-xs font-medium uppercase tracking-wide" key={h}>
-                  {h}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {shown.map((r) => (
-              <tr key={r.key} className="border-t border-[var(--edge)] hover:bg-white/5">
-                <td className="p-3 font-medium">{r.vehicleNumber}</td>
-                <td className="p-3 font-mono text-xs">{r.registrationNumber}</td>
-                <td className="p-3">
-                  {r.documentLabel === "Mulkiya" ? tFleet("mulkiya") : tFleet("insurance")}
-                </td>
-                <td className="p-3">{r.expiryDate ?? "—"}</td>
-                <td className="p-3 font-semibold">{r.daysRemaining ?? "—"}</td>
-                <td className="p-3">{r.branch}</td>
-                <td className="p-3">
+        <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#F3DFA8] bg-[#FFFBEB] px-3.5 py-3 sm:px-4 sm:py-3.5">
+          <span className="text-xs font-medium text-[#92620A]">
+            {translateStatus(tStatus, "Expiring Soon")}
+          </span>
+          <span className="text-base font-bold tabular-nums text-[#92620A] sm:text-lg">
+            {expiringSoonCount}
+          </span>
+        </div>
+
+        <div className="flex items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-3 sm:px-4 sm:py-3.5">
+          <span className="text-xs font-medium text-emerald-800">
+            {translateStatus(tStatus, "Valid")}
+          </span>
+          <span className="text-base font-bold tabular-nums text-emerald-800 sm:text-lg">
+            {validCount}
+          </span>
+        </div>
+      </div>
+
+      {/* Status Filter Pills */}
+      <div className="flex flex-wrap items-center gap-2">
+        {statusPills.map((pill) => {
+          const active = status === pill.key;
+          return (
+            <Link
+              key={pill.key || "all"}
+              href={buildHref({ status: pill.key, page: 1 }) as never}
+              data-keep-light-text={active ? "" : undefined}
+              className={`inline-flex min-h-9 items-center gap-2 rounded-full border px-3.5 text-xs font-semibold transition-colors sm:text-[13px] ${
+                active
+                  ? "border-[#9A742E] bg-[#9A742E] text-white shadow-[0_2px_8px_rgba(154,116,46,0.22)]"
+                  : "border-[var(--edge)] bg-white text-[#334155] hover:border-[#C89B4B] hover:text-[#0F172A]"
+              }`}
+            >
+              <span>{pill.label}</span>
+              <span
+                data-keep-light-text={active ? "" : undefined}
+                className={`rounded-full px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums leading-none ${
+                  active ? "bg-white/20 text-white" : "bg-[#F1F5F9] text-[#475569]"
+                }`}
+              >
+                {pill.count}
+              </span>
+            </Link>
+          );
+        })}
+      </div>
+
+      {/* Unified Table Card */}
+      <section className="overflow-hidden rounded-2xl border border-[var(--edge)] bg-white shadow-[0_6px_24px_rgba(15,23,42,0.04)]">
+        <ExpiryControls total={total} branches={branchOptions} />
+
+        {/* Mobile & Tablet Cards (Zero Horizontal Scroll) */}
+        <div className="space-y-3 bg-[#F1F5F9] p-3 lg:hidden">
+          {shown.map((r) => {
+            const style = expiryBadgeStyle(r.status);
+            const isExpired = r.status === "Expired";
+            return (
+              <article
+                key={r.key}
+                className={`space-y-3 rounded-xl border border-s-4 border-[var(--edge)] ${style.accent} bg-white p-3.5 shadow-[0_2px_8px_rgba(15,23,42,0.06)]`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate font-mono text-sm font-bold text-[#0F172A]">
+                      {r.vehicleNumber}
+                    </p>
+                    <p className="truncate text-xs text-[#64748B]">
+                      {r.registrationNumber} · {r.branch}
+                    </p>
+                  </div>
                   <span
-                    className={`inline-flex rounded-full px-2.5 py-0.5 text-xs ${
-                      r.status === "Expired"
-                        ? "bg-red-500/20 text-red-200"
-                        : r.status === "Expiring Soon"
-                          ? "bg-amber-400/20 text-amber-200"
-                          : "bg-white/10 text-[var(--ink)]"
-                    }`}
+                    className={`inline-flex shrink-0 items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${style.pill}`}
                   >
                     {translateStatus(tStatus, r.status)}
                   </span>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {!shown.length && (
-          <p className="p-6 text-sm text-[var(--muted)]">{tExpiry("noMatching")}</p>
-        )}
-      </div>
+                </div>
 
-      {total > PAGE_SIZE && (
-        <nav aria-label={tExpiry("title")} className="flex items-center justify-end gap-3 text-sm">
-          {safePage > 1 && (
-            <Link
-              href={pageHref(safePage - 1) as never}
-              className="min-h-10 content-center rounded-lg border border-[var(--edge)] px-3"
-            >
-              {tCommon("previous")}
-            </Link>
+                <div className="grid grid-cols-3 gap-2 rounded-xl border border-[var(--edge)] bg-[var(--raised)] p-2.5 text-xs">
+                  <div className="min-w-0">
+                    <p className="text-[10.5px] font-medium text-[var(--muted)]">
+                      {tExpiry("documentCol")}
+                    </p>
+                    <p className="mt-0.5 truncate font-semibold text-[#0F172A]">
+                      {r.documentLabel === "Mulkiya" ? tFleet("mulkiya") : tFleet("insurance")}
+                    </p>
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[10.5px] font-medium text-[var(--muted)]">
+                      {tExpiry("expiryDateCol")}
+                    </p>
+                    <p className="mt-0.5 font-medium tabular-nums text-[#0F172A]">
+                      {r.expiryDate ?? "—"}
+                    </p>
+                  </div>
+                  <div className="min-w-0 text-end">
+                    <p className="text-[10.5px] font-medium text-[var(--muted)]">
+                      {tExpiry("daysRemainingCol")}
+                    </p>
+                    <p
+                      className={`mt-0.5 inline-flex items-center justify-end gap-1 font-bold tabular-nums ${style.text}`}
+                    >
+                      {isExpired && <WarningTriangleIcon />}
+                      <span>{r.daysRemaining ?? "—"}</span>
+                    </p>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+          {!shown.length && (
+            <div className="rounded-xl border border-[var(--edge)] bg-white p-8 text-center text-sm text-[var(--muted)]">
+              {tExpiry("noMatching")}
+            </div>
           )}
-          <span className="text-[var(--muted)]">
-            {tCommon("pageOf", { page: safePage, total: totalPages })}
-          </span>
-          {safePage < totalPages && (
-            <Link
-              href={pageHref(safePage + 1) as never}
-              className="min-h-10 content-center rounded-lg border border-[var(--edge)] px-3"
-            >
-              {tCommon("next")}
-            </Link>
-          )}
-        </nav>
-      )}
+        </div>
+
+        {/* Desktop Table */}
+        <div className="hidden overflow-x-auto lg:block">
+          <table className="w-full text-start text-sm">
+            <thead className="border-b border-[var(--edge)] bg-[#FAFBFD] text-[10.5px] font-bold uppercase tracking-[0.07em] text-[#64748B]">
+              <tr>
+                <th scope="col" className="px-5 py-3 text-start">
+                  {tCommon("vehicle")}
+                </th>
+                <th scope="col" className="px-3 py-3 text-start">
+                  {tCommon("registration")}
+                </th>
+                <th scope="col" className="px-3 py-3 text-start">
+                  {tExpiry("documentCol")}
+                </th>
+                <th scope="col" className="px-3 py-3 text-start">
+                  {tExpiry("expiryDateCol")}
+                </th>
+                <th scope="col" className="px-3 py-3 text-end">
+                  {tExpiry("daysRemainingCol")}
+                </th>
+                <th scope="col" className="px-3 py-3 text-start">
+                  {tCommon("branch")}
+                </th>
+                <th scope="col" className="px-5 py-3 text-center">
+                  {tCommon("status")}
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--edge)]">
+              {shown.map((r) => {
+                const style = expiryBadgeStyle(r.status);
+                const isExpired = r.status === "Expired";
+                return (
+                  <tr key={r.key} className="align-middle transition-colors hover:bg-[#FAF8F4]">
+                    <td className="whitespace-nowrap px-5 py-3.5 font-mono text-xs font-bold text-[#0F172A]">
+                      {r.vehicleNumber}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-3.5 font-mono text-xs text-[#475569]">
+                      {r.registrationNumber}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-3.5 text-xs font-semibold text-[#0F172A]">
+                      {r.documentLabel === "Mulkiya" ? tFleet("mulkiya") : tFleet("insurance")}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-3.5 text-xs tabular-nums text-[#334155]">
+                      {r.expiryDate ?? "—"}
+                    </td>
+                    <td
+                      className={`whitespace-nowrap px-3 py-3.5 text-end text-xs font-bold tabular-nums ${style.text}`}
+                    >
+                      <span className="inline-flex items-center justify-end gap-1">
+                        {isExpired && <WarningTriangleIcon />}
+                        <span>{r.daysRemaining ?? "—"}</span>
+                      </span>
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-3.5 text-xs text-[#334155]">
+                      {r.branch}
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-3.5 text-center">
+                      <span
+                        className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${style.pill}`}
+                      >
+                        {translateStatus(tStatus, r.status)}
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
+              {!shown.length && (
+                <tr>
+                  <td colSpan={7} className="p-8 text-center text-sm text-[var(--muted)]">
+                    {tExpiry("noMatching")}
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Consistent Pagination Footer */}
+        {total > 0 && (
+          <nav
+            aria-label={tExpiry("title")}
+            className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--edge)] bg-[#FAFBFD] px-4 py-3 text-xs sm:px-5 sm:text-sm"
+          >
+            <span className="tabular-nums text-[var(--muted)]">
+              {tCommon("pageOf", { page: safePage, total: totalPages })}
+              <span className="ms-2 text-[11px] opacity-80">
+                ({offset + 1}–{Math.min(offset + shown.length, total)} / {total})
+              </span>
+            </span>
+            <div className="flex items-center gap-2">
+              {safePage > 1 ? (
+                <Link
+                  href={buildHref({ page: safePage - 1 }) as never}
+                  className="inline-flex min-h-9 items-center rounded-lg border border-[var(--edge)] bg-white px-3 font-medium text-[#1E293B] transition-colors hover:border-[#C89B4B]"
+                >
+                  {tCommon("previous")}
+                </Link>
+              ) : (
+                <span
+                  aria-disabled="true"
+                  className="inline-flex min-h-9 cursor-not-allowed items-center rounded-lg border border-[var(--edge)] bg-[var(--raised)] px-3 font-medium text-[#94A3B8]"
+                >
+                  {tCommon("previous")}
+                </span>
+              )}
+              {safePage < totalPages ? (
+                <Link
+                  href={buildHref({ page: safePage + 1 }) as never}
+                  className="inline-flex min-h-9 items-center rounded-lg border border-[var(--edge)] bg-white px-3 font-medium text-[#1E293B] transition-colors hover:border-[#C89B4B]"
+                >
+                  {tCommon("next")}
+                </Link>
+              ) : (
+                <span
+                  aria-disabled="true"
+                  className="inline-flex min-h-9 cursor-not-allowed items-center rounded-lg border border-[var(--edge)] bg-[var(--raised)] px-3 font-medium text-[#94A3B8]"
+                >
+                  {tCommon("next")}
+                </span>
+              )}
+            </div>
+          </nav>
+        )}
+      </section>
     </div>
   );
 }

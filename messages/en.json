@@ -771,7 +771,7 @@
       "deleteBrandDesc": "Brands connected to vehicles cannot be deleted; choose deactivate if you want to retain historical records."
     },
     "expiry": {
-      "eyebrow": "FLEET COMPLIANCE",
+      "eyebrow": "FLEET · COMPLIANCE",
       "title": "Expiry",
       "subtitle": "Today in Oman: {today} · Expiring Soon threshold: {days} days. Documents remain valid through their expiry date.",
       "searchPlaceholder": "Vehicle / Registration / Branch",
@@ -779,6 +779,9 @@
       "expiryStatus": "Expiry status",
       "expiryFrom": "Expiry from",
       "expiryTo": "Expiry to",
+      "dateFilter": "Dates",
+      "totalDocs": "Total Documents",
+      "filterAll": "All documents",
       "recordsCount": "{count} matching document record(s)",
       "documentCol": "Document",
       "expiryDateCol": "Expiry Date",
