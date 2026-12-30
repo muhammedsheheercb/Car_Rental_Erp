@@ -112,10 +112,10 @@ export function VehicleActionModalTrigger({
           setViewInfo(false);
           setOpen(true);
         }}
-        className="group flex w-full min-w-0 items-center gap-3 rounded-lg text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+        className="group flex w-full min-w-0 cursor-pointer items-center gap-3 rounded-lg text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C89B4B]"
         title={tFleet("manage")}
       >
-        <div className="h-11 w-14 shrink-0 overflow-hidden rounded-lg border border-[var(--edge)] bg-black/30">
+        <div className="h-10 w-10 shrink-0 overflow-hidden rounded-xl border border-[var(--edge)] bg-[#F1F5F9]">
           {vehicle.imageId ? (
             /* biome-ignore lint/performance/noImgElement: authenticated private vehicle photo */
             <img
@@ -124,18 +124,30 @@ export function VehicleActionModalTrigger({
               className="h-full w-full object-cover"
             />
           ) : (
-            <div className="grid h-full w-full place-items-center text-[10px] font-mono text-[var(--muted)]">
-              {tFleet("noImg")}
+            <div className="grid h-full w-full place-items-center text-[#64748B]">
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.7}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="h-4.5 w-4.5"
+              >
+                <path d="M5 15l1.4-4.2A2 2 0 0 1 8.3 9.5h7.4a2 2 0 0 1 1.9 1.3L19 15" />
+                <path d="M4 15h16v2.5a1 1 0 0 1-1 1h-.8a1 1 0 0 1-1-1V17H6.8v.5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V15Z" />
+                <circle cx="7.5" cy="14.7" r=".8" fill="currentColor" />
+                <circle cx="16.5" cy="14.7" r=".8" fill="currentColor" />
+              </svg>
             </div>
           )}
         </div>
         <div className="min-w-0">
-          <p className="truncate font-medium group-hover:text-[var(--accent)] group-hover:underline">
+          <p className="truncate text-sm font-semibold text-[#0F172A] group-hover:text-[#8A6830] group-hover:underline">
             {vehicle.brand} {vehicle.model}
           </p>
-          <p className="truncate font-mono text-xs text-[var(--muted)]">
-            {vehicle.number} · {vehicle.branch}
-          </p>
+          <p className="truncate font-mono text-[11px] text-[#64748B]">{vehicle.number}</p>
         </div>
       </button>
 
