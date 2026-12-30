@@ -786,11 +786,17 @@
       "noMatching": "No matching vehicles."
     },
     "nearService": {
-      "eyebrow": "MAINTENANCE ALERTS",
+      "eyebrow": "MAINTENANCE · ALERTS",
       "title": "Near To Service",
       "subtitle": "Vehicles within {km} KM of the next service, including overdue service.",
       "serviceRecords": "Service records",
       "alertsCount": "{count} alert(s)",
+      "totalAlerts": "Total Alerts",
+      "dueOverdue": "Due / Overdue",
+      "nearDue": "Near Service",
+      "filterAll": "All alerts",
+      "logService": "Log Service",
+      "actionCol": "Action",
       "serviceTypeCol": "Service Type",
       "currentKmCol": "Current KM",
       "nextServiceKmCol": "Next Service KM",

@@ -786,11 +786,17 @@
       "noMatching": "لا توجد مركبات مطابقة."
     },
     "nearService": {
-      "eyebrow": "تنبيهات الصيانة",
+      "eyebrow": "الصيانة · التنبيهات",
       "title": "مركبات قريبة من الصيانة",
       "subtitle": "المركبات التي تبعد {km} كم أو أقل عن الصيانة القادمة، بما في ذلك المتأخرة.",
       "serviceRecords": "سجلات الصيانة",
       "alertsCount": "{count} تنبيه",
+      "totalAlerts": "إجمالي التنبيهات",
+      "dueOverdue": "مستحقة / متأخرة",
+      "nearDue": "قريبة من الصيانة",
+      "filterAll": "جميع التنبيهات",
+      "logService": "تسجيل صيانة",
+      "actionCol": "الإجراء",
       "serviceTypeCol": "نوع الصيانة",
       "currentKmCol": "العداد الحالي",
       "nextServiceKmCol": "الصيانة القادمة",
