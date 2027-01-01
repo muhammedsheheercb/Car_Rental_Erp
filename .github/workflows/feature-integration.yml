@@ -100,19 +100,49 @@ jobs:
             exit 0
           fi
 
-          # Merge conflict detected
+          # First retry: whitespace/formatting-only differences (e.g., CRLF/LF or indentation)
+          git merge --abort
+          if git merge --no-ff -X ignore-space-change -m "chore(ci): sync main into $BRANCH" origin/main; then
+            echo "Resolved formatting/whitespace differences cleanly via three-way merge."
+            echo "status=merged-cleanly" >> "$GITHUB_OUTPUT"
+            echo "synced=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # Inspect remaining conflicting files
           CONFLICTS=$(git diff --name-only --diff-filter=U)
           echo "Conflicting files:"
           echo "$CONFLICTS"
 
-          # Safe auto-resolution ONLY when pnpm-lock.yaml is the sole conflicting file
-          NON_LOCK_CONFLICTS=$(echo "$CONFLICTS" | grep -v '^pnpm-lock\.yaml$' || true)
-          if [ -z "$NON_LOCK_CONFLICTS" ] && echo "$CONFLICTS" | grep -q '^pnpm-lock\.yaml$'; then
-            echo "Only pnpm-lock.yaml conflicted; regenerating lockfile safely..."
-            git checkout --ours pnpm-lock.yaml
-            pnpm install --lockfile-only
-            git add pnpm-lock.yaml
-            git commit -m "chore(ci): sync main into $BRANCH (regenerated pnpm-lock.yaml)"
+          # Safe auto-resolution for generated/lock files only (*.tsbuildinfo, next-env.d.ts, pnpm-lock.yaml)
+          RESOLVED_GENERATED=false
+          while IFS= read -r file; do
+            [ -z "$file" ] && continue
+            case "$file" in
+              *.tsbuildinfo)
+                echo "Removing generated TypeScript cache file: $file"
+                git rm -f --ignore-unmatch "$file" || true
+                RESOLVED_GENERATED=true
+                ;;
+              next-env.d.ts)
+                echo "Keeping main's next-env.d.ts..."
+                git checkout --theirs next-env.d.ts
+                git add next-env.d.ts
+                RESOLVED_GENERATED=true
+                ;;
+              pnpm-lock.yaml)
+                echo "Regenerating pnpm-lock.yaml safely..."
+                git checkout --ours pnpm-lock.yaml
+                pnpm install --lockfile-only
+                git add pnpm-lock.yaml
+                RESOLVED_GENERATED=true
+                ;;
+            esac
+          done <<< "$CONFLICTS"
+
+          REMAINING=$(git diff --name-only --diff-filter=U)
+          if [ "$RESOLVED_GENERATED" = "true" ] && [ -z "$REMAINING" ]; then
+            git commit -m "chore(ci): sync main into $BRANCH (auto-resolved generated/lock files)"
             echo "status=merged-lockfile-resolved" >> "$GITHUB_OUTPUT"
             echo "synced=true" >> "$GITHUB_OUTPUT"
             exit 0
@@ -122,7 +152,7 @@ jobs:
           git merge --abort
           {
             echo "conflict_files<<EOF"
-            echo "$CONFLICTS"
+            echo "$REMAINING"
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
           echo "status=conflict" >> "$GITHUB_OUTPUT"
