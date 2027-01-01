@@ -29,12 +29,16 @@ export function ServiceForm({
   now,
   initialServiceBy = "COMPANY",
   initialVehicleId = "",
+  drawerMode = false,
+  onCancel,
 }: {
   vehicles: ServiceVehicle[];
   actorId: string;
   now: string;
   initialServiceBy?: "COMPANY" | "CUSTOMER";
   initialVehicleId?: string;
+  drawerMode?: boolean;
+  onCancel?: () => void;
 }) {
   const tRoot = useTranslations();
   const tService = useTranslations("service");
@@ -178,9 +182,11 @@ export function ServiceForm({
       noValidate
       action={action}
       onSubmit={validateCreate}
-      className="grid gap-4 rounded-xl border border-[var(--edge)] p-4"
+      className={
+        drawerMode ? "grid gap-4" : "grid gap-4 rounded-xl border border-[var(--edge)] p-4"
+      }
     >
-      <h2 className="text-xl font-semibold">{tService("newService")}</h2>
+      {!drawerMode && <h2 className="text-xl font-semibold">{tService("newService")}</h2>}
       <input type="hidden" name="requestId" value={requestId} />
       <input type="hidden" name="operation" value="create" />
       <div>
@@ -567,15 +573,31 @@ export function ServiceForm({
       {!formError && state.message && (
         <p role="status">{translateValidation(tRoot, state.message)}</p>
       )}
-      <button
-        type="submit"
-        className="btn inline-flex items-center justify-center gap-2 disabled:cursor-not-allowed disabled:opacity-60"
-        aria-busy={pending || undefined}
-        disabled={pending || !v}
-      >
-        {pending && <ButtonSpinner />}
-        <span>{pending ? tCommon("saving") : tService("saveService")}</span>
-      </button>
+      <div className={drawerMode ? "flex items-center justify-end gap-2 pt-2" : "flex"}>
+        {drawerMode && onCancel && (
+          <button
+            type="button"
+            onClick={onCancel}
+            className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-xl border border-[var(--edge)] bg-white px-4 text-xs font-semibold text-[#334155] transition-colors hover:border-[#C89B4B] hover:text-[#0F172A] sm:text-sm"
+          >
+            {tCommon("cancel")}
+          </button>
+        )}
+        <button
+          type="submit"
+          data-keep-light-text
+          className={
+            drawerMode
+              ? "inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#9A742E] px-5 text-xs font-semibold text-white shadow-[0_3px_10px_rgba(154,116,46,0.28)] transition-colors hover:bg-[#846224] disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
+              : "btn inline-flex items-center justify-center gap-2 disabled:cursor-not-allowed disabled:opacity-60"
+          }
+          aria-busy={pending || undefined}
+          disabled={pending || !v}
+        >
+          {pending && <ButtonSpinner />}
+          <span>{pending ? tCommon("saving") : tService("saveService")}</span>
+        </button>
+      </div>
     </form>
   );
 }

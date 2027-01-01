@@ -57,6 +57,7 @@ export async function OperationsLinks({
             </span>
             {count !== undefined && (
               <span
+                data-keep-light-text={isOverdueAlert ? "" : undefined}
                 className={`shrink-0 rounded-md px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums leading-none ${
                   isOverdueAlert
                     ? "bg-red-600 text-white"

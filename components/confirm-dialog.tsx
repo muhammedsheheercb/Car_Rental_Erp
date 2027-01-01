@@ -1,7 +1,7 @@
 "use client";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import { useTranslations } from "next-intl";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ButtonSpinner } from "./button-spinner";
 export function ConfirmDialog({
   trigger,
@@ -13,8 +13,10 @@ export function ConfirmDialog({
   processingLabel,
   alternativeLabel,
   onAlternative,
+  open: controlledOpen,
+  onOpenChange: controlledOnOpenChange,
 }: {
-  trigger: React.ReactNode;
+  trigger?: React.ReactNode;
   title: string;
   description: string;
   confirmLabel: string;
@@ -23,9 +25,20 @@ export function ConfirmDialog({
   processingLabel?: string;
   alternativeLabel?: string;
   onAlternative?: () => void | Promise<void>;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
   const t = useTranslations("common");
-  const [open, setOpen] = useState(false);
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
+  const isControlled = controlledOpen !== undefined;
+  const open = isControlled ? controlledOpen : uncontrolledOpen;
+  const setOpen = useCallback(
+    (next: boolean) => {
+      if (!isControlled) setUncontrolledOpen(next);
+      controlledOnOpenChange?.(next);
+    },
+    [controlledOnOpenChange, isControlled],
+  );
   const [working, setWorking] = useState(false);
   const awaitingPending = useRef(false);
   const wasPending = useRef(false);
@@ -38,7 +51,7 @@ export function ConfirmDialog({
       awaitingPending.current = false;
       setOpen(false);
     }
-  }, [pending]);
+  }, [pending, setOpen]);
 
   const run = async (action: () => void | Promise<void>) => {
     setWorking(true);
@@ -70,7 +83,7 @@ export function ConfirmDialog({
         if (!busy) setOpen(next);
       }}
     >
-      <AlertDialog.Trigger asChild>{trigger}</AlertDialog.Trigger>
+      {trigger && <AlertDialog.Trigger asChild>{trigger}</AlertDialog.Trigger>}
       <AlertDialog.Portal>
         <AlertDialog.Overlay className="fixed inset-0 z-40 bg-black/55 backdrop-blur-[2px]" />
         <AlertDialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[min(calc(100vw-1.5rem),28rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-[var(--edge)] bg-[var(--surface)] p-5 text-[var(--ink)] shadow-2xl sm:p-6">

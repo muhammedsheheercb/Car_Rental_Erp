@@ -19,10 +19,12 @@ export function TrimmedSubmitButton({
   children,
   pendingLabel,
   className = "",
+  "data-keep-light-text": keepLightText,
 }: {
   children: React.ReactNode;
   pendingLabel?: string;
   className?: string;
+  "data-keep-light-text"?: boolean | "";
 }) {
   const { pending } = useContext(TrimmedFormContext);
   const tCommon = useTranslations("common");
@@ -31,10 +33,13 @@ export function TrimmedSubmitButton({
       type="submit"
       disabled={pending}
       aria-busy={pending || undefined}
+      data-keep-light-text={keepLightText !== undefined && keepLightText !== false ? "" : undefined}
       className={`inline-flex items-center justify-center gap-2 disabled:cursor-not-allowed disabled:opacity-60 ${className}`}
     >
       {pending && <ButtonSpinner />}
-      <span>{pending ? (pendingLabel ?? tCommon("saving")) : children}</span>
+      <span className="inline-flex items-center justify-center gap-1.5">
+        {pending ? (pendingLabel ?? tCommon("saving")) : children}
+      </span>
     </button>
   );
 }

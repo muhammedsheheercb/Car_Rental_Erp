@@ -262,6 +262,7 @@ export function AttentionNotifications({
           {totalAlerts > 0 ? t("attentionRequired") : t("allClearShort")}
         </span>
         <span
+          data-keep-light-text
           className={`rounded-full px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums leading-none ${
             totalAlerts > 0 ? "bg-red-600 text-white" : "bg-emerald-600 text-white"
           }`}

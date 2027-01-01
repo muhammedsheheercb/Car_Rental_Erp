@@ -1,7 +1,8 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { createPortal } from "react-dom";
 import {
   deleteVehicleAction,
   getVehicleDetailsAction,
@@ -95,8 +96,63 @@ export function VehicleActions({
     setIsActive(active);
   }, [active]);
   const [changingStatus, setChangingStatus] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [confirmToggleOpen, setConfirmToggleOpen] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [menuCoords, setMenuCoords] = useState<{
+    top: number;
+    left: number;
+    openUp: boolean;
+  } | null>(null);
+  const moreBtnRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const { show } = useToast();
   const router = useRouter();
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const positionMenu = () => {
+      const rect = moreBtnRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const menuWidth = 172;
+      const estimatedHeight = 148;
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const openUp = spaceBelow < estimatedHeight && rect.top > estimatedHeight;
+      const rawLeft = rect.right - menuWidth;
+      const clampedLeft = Math.max(8, Math.min(rawLeft, window.innerWidth - menuWidth - 8));
+      setMenuCoords({
+        top: openUp ? rect.top - 6 : rect.bottom + 6,
+        left: clampedLeft,
+        openUp,
+      });
+    };
+    positionMenu();
+    const onPointerDown = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (
+        menuRef.current &&
+        !menuRef.current.contains(target) &&
+        moreBtnRef.current &&
+        !moreBtnRef.current.contains(target)
+      ) {
+        setMenuOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMenuOpen(false);
+    };
+    const onScrollOrResize = () => positionMenu();
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    window.addEventListener("scroll", onScrollOrResize, true);
+    window.addEventListener("resize", onScrollOrResize);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("scroll", onScrollOrResize, true);
+      window.removeEventListener("resize", onScrollOrResize);
+    };
+  }, [menuOpen]);
   const open = (next: "view" | "edit") =>
     startLoad(async () => {
       setError("");
@@ -142,90 +198,187 @@ export function VehicleActions({
       setChangingStatus(false);
     }
   };
+  const hasOverflow = canUpdate || canDelete;
   return (
     <>
-      <div className="flex min-w-max flex-nowrap items-center justify-start gap-2 whitespace-nowrap">
+      <div className="flex flex-nowrap items-center justify-end gap-1.5 whitespace-nowrap">
         <button
           type="button"
           aria-label={`${tCommon("view")} ${name}`}
           title={tCommon("view")}
           onClick={() => open("view")}
-          className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#D8DEE8] bg-white text-[#334155] transition hover:border-[#94A3B8] hover:bg-[#F8FAFC] hover:text-[#0F172A]"
+          className="inline-flex min-h-8 cursor-pointer items-center rounded-lg border border-[var(--edge)] bg-white px-3 text-xs font-medium text-[#1E293B] shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition hover:border-[#C89B4B] hover:text-[#0F172A]"
         >
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 24 24"
-            className="mx-auto h-4 w-4 fill-none stroke-current"
-          >
-            <path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z" strokeWidth="1.8" />
-            <circle cx="12" cy="12" r="2.5" strokeWidth="1.8" />
-          </svg>
+          {tCommon("view")}
         </button>
-        {canUpdate && (
-          <>
-            <button
-              type="button"
-              aria-label={`${tCommon("edit")} ${name}`}
-              title={tCommon("edit")}
-              onClick={() => open("edit")}
-              className="inline-flex h-9 items-center rounded-lg border border-[#D8B467]/55 bg-[#FDF9F0] px-3 text-xs font-semibold text-[#7A5922] transition hover:border-[#B88A3B] hover:bg-[#F7EEDB]"
-            >
-              {tCommon("edit")}
-            </button>
-            <ConfirmDialog
-              trigger={
-                <button
-                  type="button"
-                  disabled={changingStatus}
-                  className="inline-flex h-9 items-center rounded-lg border border-[#D8DEE8] bg-white px-3 text-xs font-semibold text-[#334155] transition hover:border-[#94A3B8] hover:bg-[#F1F5F9] disabled:opacity-50"
-                >
-                  {changingStatus
-                    ? isActive
-                      ? tCommon("deactivating")
-                      : tCommon("activating")
-                    : isActive
-                      ? tCommon("deactivate")
-                      : tCommon("activate")}
-                </button>
-              }
-              title={
-                isActive
-                  ? tFleet("deactivateVehicleTitle", { name })
-                  : tFleet("activateVehicleTitle", { name })
-              }
-              description={
-                isActive
-                  ? tFleet("deactivateVehicleDesc", { reg: registration })
-                  : tFleet("activateVehicleDesc", { reg: registration })
-              }
-              confirmLabel={isActive ? tCommon("deactivate") : tCommon("activate")}
-              processingLabel={isActive ? tCommon("deactivating") : tCommon("activating")}
-              onConfirm={changeStatus}
-            />
-          </>
-        )}
-        {canDelete && (
-          <ConfirmDialog
-            trigger={
-              <button
-                type="button"
-                aria-label={`${tCommon("delete")} ${name}`}
-                title={tCommon("delete")}
-                disabled={deleting}
-                className="inline-flex h-9 items-center rounded-lg border border-red-200 bg-red-50 px-3 text-xs font-semibold text-red-700 transition hover:border-red-300 hover:bg-red-100 disabled:opacity-50"
-              >
-                {tCommon("delete")}
-              </button>
-            }
-            title={tFleet("deleteVehicleTitle", { name })}
-            description={tFleet("deleteVehicleDesc", { reg: registration })}
-            confirmLabel={deleting ? tCommon("deleting") : tCommon("delete")}
-            pending={deleting}
-            processingLabel={tCommon("deleting")}
-            onConfirm={remove}
-          />
+
+        {hasOverflow && (
+          <button
+            ref={moreBtnRef}
+            type="button"
+            onClick={() => setMenuOpen((prev) => !prev)}
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            aria-label={tCommon("actions")}
+            title={tCommon("actions")}
+            className={`inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border transition-colors ${
+              menuOpen
+                ? "border-[#C89B4B] bg-[#FAF6EC] text-[#8A6830]"
+                : "border-transparent text-[#475569] hover:border-[var(--edge)] hover:bg-[#F8FAFC] hover:text-[#0F172A]"
+            }`}
+          >
+            <svg aria-hidden="true" viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4">
+              <circle cx="10" cy="4.5" r="1.4" />
+              <circle cx="10" cy="10" r="1.4" />
+              <circle cx="10" cy="15.5" r="1.4" />
+            </svg>
+          </button>
         )}
       </div>
+
+      {menuOpen &&
+        menuCoords &&
+        createPortal(
+          <div
+            ref={menuRef}
+            role="menu"
+            style={{
+              position: "fixed",
+              top: menuCoords.top,
+              left: menuCoords.left,
+              transform: menuCoords.openUp ? "translateY(-100%)" : undefined,
+            }}
+            className="z-50 w-[172px] rounded-xl border border-[var(--edge)] bg-white p-1.5 text-xs shadow-[0_12px_32px_rgba(15,23,42,0.16)]"
+          >
+            {canUpdate && (
+              <>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    open("edit");
+                  }}
+                  className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-start font-medium text-[#8A6830] transition-colors hover:bg-[#FAF6EC]"
+                >
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={1.8}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="h-3.5 w-3.5 shrink-0"
+                  >
+                    <path d="M12 20h9" />
+                    <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5Z" />
+                  </svg>
+                  <span>{tCommon("edit")}</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={changingStatus}
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setConfirmToggleOpen(true);
+                  }}
+                  className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-start font-medium text-[#334155] transition-colors hover:bg-[var(--raised)] disabled:opacity-50"
+                >
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={1.8}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="h-3.5 w-3.5 shrink-0 text-[#64748B]"
+                  >
+                    <path d="M18.36 6.64a9 9 0 1 1-12.73 0" />
+                    <path d="M12 2v10" />
+                  </svg>
+                  <span>
+                    {changingStatus
+                      ? isActive
+                        ? tCommon("deactivating")
+                        : tCommon("activating")
+                      : isActive
+                        ? tCommon("deactivate")
+                        : tCommon("activate")}
+                  </span>
+                </button>
+              </>
+            )}
+            {canDelete && (
+              <>
+                {canUpdate && <div className="my-1 border-t border-[var(--edge)]" />}
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={deleting}
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setConfirmDeleteOpen(true);
+                  }}
+                  className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-start font-medium text-red-700 transition-colors hover:bg-red-50 disabled:opacity-50"
+                >
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={1.8}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="h-3.5 w-3.5 shrink-0"
+                  >
+                    <path d="M3 6h18" />
+                    <path d="M8 6V4h8v2" />
+                    <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                  </svg>
+                  <span>{tCommon("delete")}</span>
+                </button>
+              </>
+            )}
+          </div>,
+          document.body,
+        )}
+
+      {canUpdate && (
+        <ConfirmDialog
+          open={confirmToggleOpen}
+          onOpenChange={setConfirmToggleOpen}
+          title={
+            isActive
+              ? tFleet("deactivateVehicleTitle", { name })
+              : tFleet("activateVehicleTitle", { name })
+          }
+          description={
+            isActive
+              ? tFleet("deactivateVehicleDesc", { reg: registration })
+              : tFleet("activateVehicleDesc", { reg: registration })
+          }
+          confirmLabel={isActive ? tCommon("deactivate") : tCommon("activate")}
+          processingLabel={isActive ? tCommon("deactivating") : tCommon("activating")}
+          pending={changingStatus}
+          onConfirm={changeStatus}
+        />
+      )}
+
+      {canDelete && (
+        <ConfirmDialog
+          open={confirmDeleteOpen}
+          onOpenChange={setConfirmDeleteOpen}
+          title={tFleet("deleteVehicleTitle", { name })}
+          description={tFleet("deleteVehicleDesc", { reg: registration })}
+          confirmLabel={deleting ? tCommon("deleting") : tCommon("delete")}
+          pending={deleting}
+          processingLabel={tCommon("deleting")}
+          onConfirm={remove}
+        />
+      )}
       {mode && (
         <div
           role="dialog"
