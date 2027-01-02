@@ -1,6 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { hashPassword as hash, verifyPassword as verify } from "@/lib/password";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { userSchema } from "@/features/admin/schemas";
 import {
@@ -12,6 +11,7 @@ import {
   usernameSchema,
 } from "@/features/auth/schemas";
 import { INITIAL_ACTION_STATE, validateWithSchema } from "@/lib/action-state";
+import { hashPassword as hash, verifyPassword as verify } from "@/lib/password";
 
 const BRANCH_A = "11111111-1111-4111-8111-111111111111";
 const BRANCH_B = "22222222-2222-4222-8222-222222222222";
