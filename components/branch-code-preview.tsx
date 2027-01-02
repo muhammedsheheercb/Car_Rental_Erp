@@ -20,7 +20,7 @@ export function BranchCodePreview() {
 
   return (
     <>
-      <label className="mt-4 block text-sm">
+      <label className="mt-4 block text-xs font-medium text-[#334155]">
         {tAdmin("branchName")}
         <input
           ref={inputRef}
@@ -30,16 +30,16 @@ export function BranchCodePreview() {
           name="name"
           value={name}
           onChange={(event) => setName(event.target.value)}
-          className="mt-2 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-black/20 px-3"
+          className="mt-1.5 min-h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A] transition-colors focus:border-[#9A742E] focus:outline-none focus:ring-2 focus:ring-[#9A742E]/15"
         />
       </label>
-      <label className="mt-4 block text-sm">
+      <label className="mt-4 block text-xs font-medium text-[#334155]">
         {tAdmin("branchCode")}
         <input
           value={code}
           readOnly
           aria-readonly="true"
-          className="mt-2 min-h-11 w-full cursor-not-allowed rounded-lg border border-[var(--edge)] bg-black/40 px-3 font-mono text-[var(--muted)]"
+          className="mt-1.5 min-h-10 w-full cursor-not-allowed rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 font-mono text-sm text-[#64748B]"
         />
       </label>
     </>

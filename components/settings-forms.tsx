@@ -3,6 +3,7 @@ import { useTranslations } from "next-intl";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { settingsAction } from "@/app/[locale]/(protected)/settings/actions";
 import { ButtonSpinner } from "@/components/button-spinner";
+import { Bell, FileText, PenTool } from "@/components/erp-icons";
 import { FieldError, fieldErrorId } from "@/components/field-error";
 import { useActionToast } from "@/components/toast";
 import { DEFAULT_DOCUMENT_TERMS, documentTermsSchema } from "@/features/documents/terms-schema";
@@ -56,82 +57,102 @@ export function AlertSettingsForm({
       noValidate
       action={action}
       onSubmit={validateBeforeSubmit}
-      className="grid gap-4 rounded-2xl border border-[var(--edge)] bg-[var(--surface)] p-5"
+      className="overflow-hidden rounded-2xl border border-[var(--edge)] bg-white shadow-[0_6px_24px_rgba(15,23,42,0.04)]"
     >
       <input type="hidden" name="operation" value="alerts" />
-      <div>
-        <h2 className="text-lg font-semibold">{tSettings("alertThresholdsTitle")}</h2>
-        <p className="mt-1 text-xs text-[var(--muted)]">{tSettings("alertThresholdsSubtitle")}</p>
+      <div className="flex items-start gap-3 border-b border-[var(--edge)] bg-[#FAFBFD] px-5 py-4">
+        <span className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#E5D3AD] bg-[#FAF4E6]">
+          <Bell className="h-4 w-4 text-[#8A6830]" />
+        </span>
+        <div>
+          <h2 className="text-base font-semibold text-[#0F172A]">
+            {tSettings("alertThresholdsTitle")}
+          </h2>
+          <p className="mt-0.5 text-xs text-[#64748B]">{tSettings("alertThresholdsSubtitle")}</p>
+        </div>
       </div>
-      <label className="block text-sm">
-        {tSettings("nearServiceKmLabel")}
-        <input
-          name="nearServiceKm"
-          inputMode="numeric"
-          pattern="[0-9]+"
-          maxLength={6}
-          value={kmValue}
-          onChange={(e) => {
-            setKmValue(e.target.value);
-            clearField("nearServiceKm");
-          }}
-          aria-invalid={Boolean(fieldErrors.nearServiceKm)}
-          aria-describedby={
-            fieldErrors.nearServiceKm ? fieldErrorId("alerts", "nearServiceKm") : undefined
-          }
-          required
-          className="mt-2 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-black/20 px-3"
-        />
-        <FieldError
-          id={fieldErrorId("alerts", "nearServiceKm")}
-          message={fieldErrors.nearServiceKm}
-          className="mt-1 text-xs text-red-300"
-        />
-      </label>
-      <label className="block text-sm">
-        {tSettings("expirySoonDaysLabel")}
-        <input
-          name="expirySoonDays"
-          inputMode="numeric"
-          pattern="[0-9]+"
-          maxLength={4}
-          value={daysValue}
-          onChange={(e) => {
-            setDaysValue(e.target.value);
-            clearField("expirySoonDays");
-          }}
-          aria-invalid={Boolean(fieldErrors.expirySoonDays)}
-          aria-describedby={
-            fieldErrors.expirySoonDays ? fieldErrorId("alerts", "expirySoonDays") : undefined
-          }
-          required
-          className="mt-2 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-black/20 px-3"
-        />
-        <FieldError
-          id={fieldErrorId("alerts", "expirySoonDays")}
-          message={fieldErrors.expirySoonDays}
-          className="mt-1 text-xs text-red-300"
-        />
-      </label>
-      {showSummaryError && (
-        <p role="alert" className="text-sm text-red-300">
-          {translateValidation(t, formError)}
-        </p>
-      )}
-      {!formError && state.message && (
-        <p role="status" className="text-sm text-[var(--accent)]">
-          {translateValidation(t, state.message)}
-        </p>
-      )}
-      <button
-        type="submit"
-        aria-busy={pending || undefined}
-        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[var(--accent)] px-4 text-sm font-semibold text-black disabled:cursor-not-allowed disabled:opacity-60"
-        disabled={pending}
-      >
-        {pending && <ButtonSpinner />}
-        <span>{pending ? tCommon("saving") : tSettings("saveThresholds")}</span>
-      </button>
+      <div className="space-y-4 p-5">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="block text-xs font-medium text-[#334155]">
+            {tSettings("nearServiceKmLabel")}
+            <input
+              name="nearServiceKm"
+              inputMode="numeric"
+              pattern="[0-9]+"
+              maxLength={6}
+              value={kmValue}
+              onChange={(e) => {
+                setKmValue(e.target.value);
+                clearField("nearServiceKm");
+              }}
+              aria-invalid={Boolean(fieldErrors.nearServiceKm)}
+              aria-describedby={
+                fieldErrors.nearServiceKm ? fieldErrorId("alerts", "nearServiceKm") : undefined
+              }
+              required
+              className="mt-1.5 min-h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A] focus:border-[#9A742E] focus:outline-none focus:ring-2 focus:ring-[#9A742E]/15"
+            />
+            <FieldError
+              id={fieldErrorId("alerts", "nearServiceKm")}
+              message={fieldErrors.nearServiceKm}
+              className="mt-1 text-xs font-medium text-rose-600"
+            />
+          </label>
+          <label className="block text-xs font-medium text-[#334155]">
+            {tSettings("expirySoonDaysLabel")}
+            <input
+              name="expirySoonDays"
+              inputMode="numeric"
+              pattern="[0-9]+"
+              maxLength={4}
+              value={daysValue}
+              onChange={(e) => {
+                setDaysValue(e.target.value);
+                clearField("expirySoonDays");
+              }}
+              aria-invalid={Boolean(fieldErrors.expirySoonDays)}
+              aria-describedby={
+                fieldErrors.expirySoonDays ? fieldErrorId("alerts", "expirySoonDays") : undefined
+              }
+              required
+              className="mt-1.5 min-h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A] focus:border-[#9A742E] focus:outline-none focus:ring-2 focus:ring-[#9A742E]/15"
+            />
+            <FieldError
+              id={fieldErrorId("alerts", "expirySoonDays")}
+              message={fieldErrors.expirySoonDays}
+              className="mt-1 text-xs font-medium text-rose-600"
+            />
+          </label>
+        </div>
+        {showSummaryError && (
+          <p
+            role="alert"
+            className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700"
+          >
+            {translateValidation(t, formError)}
+          </p>
+        )}
+        {!formError && state.message && (
+          <p
+            role="status"
+            className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800"
+          >
+            {translateValidation(t, state.message)}
+          </p>
+        )}
+      </div>
+      <div className="flex justify-end border-t border-[var(--edge)] bg-[#FAFBFD] px-5 py-3.5">
+        <button
+          type="submit"
+          data-keep-light-text
+          aria-busy={pending || undefined}
+          className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl bg-[#9A742E] px-5 text-xs font-semibold text-white shadow-[0_2px_8px_rgba(154,116,46,0.25)] transition hover:bg-[#846224] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto sm:text-sm"
+          disabled={pending}
+        >
+          {pending && <ButtonSpinner />}
+          <span>{pending ? tCommon("saving") : tSettings("saveThresholds")}</span>
+        </button>
+      </div>
     </form>
   );
 }
@@ -171,13 +192,20 @@ export function DocumentTermsForm({ initialTerms }: { initialTerms: string }) {
       noValidate
       action={action}
       onSubmit={validateBeforeSubmit}
-      className="grid gap-4 rounded-2xl border border-[var(--edge)] bg-[var(--surface)] p-5"
+      className="overflow-hidden rounded-2xl border border-[var(--edge)] bg-white shadow-[0_6px_24px_rgba(15,23,42,0.04)]"
     >
       <input type="hidden" name="operation" value="document_terms" />
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold">{tSettings("documentTermsTitle")}</h2>
-          <p className="mt-1 text-xs text-[var(--muted)]">{tSettings("documentTermsSubtitle")}</p>
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--edge)] bg-[#FAFBFD] px-5 py-4">
+        <div className="flex items-start gap-3">
+          <span className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#E5D3AD] bg-[#FAF4E6]">
+            <FileText className="h-4 w-4 text-[#8A6830]" />
+          </span>
+          <div>
+            <h2 className="text-base font-semibold text-[#0F172A]">
+              {tSettings("documentTermsTitle")}
+            </h2>
+            <p className="mt-0.5 text-xs text-[#64748B]">{tSettings("documentTermsSubtitle")}</p>
+          </div>
         </div>
         <button
           type="button"
@@ -186,56 +214,69 @@ export function DocumentTermsForm({ initialTerms }: { initialTerms: string }) {
             setTermsText(DEFAULT_DOCUMENT_TERMS);
             clearField("termsText");
           }}
-          className="min-h-9 rounded-lg border border-[var(--edge)] px-3 text-xs font-medium text-[var(--muted)] transition hover:border-[var(--accent)]/60 hover:text-white disabled:opacity-50"
+          className="min-h-8 rounded-lg border border-[#D8DEE8] bg-white px-3 text-xs font-medium text-[#475569] transition hover:border-[#C89B4B] hover:text-[#0F172A] disabled:opacity-50"
         >
           {tSettings("resetDefaultTerms")}
         </button>
       </div>
-      <label className="block text-sm">
-        {tSettings("documentTermsLabel")}
-        <textarea
-          name="termsText"
-          rows={6}
-          maxLength={2500}
-          value={termsText}
-          onChange={(e) => {
-            setTermsText(e.target.value);
-            clearField("termsText");
-          }}
-          aria-invalid={Boolean(fieldErrors.termsText)}
-          aria-describedby={fieldErrors.termsText ? fieldErrorId("terms", "termsText") : undefined}
-          required
-          className="mt-2 w-full rounded-lg border border-[var(--edge)] bg-black/20 p-3 text-sm leading-relaxed"
-        />
-        <span className="mt-1 flex items-center justify-between text-xs text-[var(--muted)]">
-          <span>{tSettings("documentTermsHint")}</span>
-          <span className="tabular-nums">{termsText.length} / 2500</span>
-        </span>
-        <FieldError
-          id={fieldErrorId("terms", "termsText")}
-          message={fieldErrors.termsText}
-          className="mt-1 text-xs text-red-300"
-        />
-      </label>
-      {showSummaryError && (
-        <p role="alert" className="text-sm text-red-300">
-          {translateValidation(t, formError)}
-        </p>
-      )}
-      {!formError && state.message && (
-        <p role="status" className="text-sm text-[var(--accent)]">
-          {translateValidation(t, state.message)}
-        </p>
-      )}
-      <button
-        type="submit"
-        aria-busy={pending || undefined}
-        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[var(--accent)] px-4 text-sm font-semibold text-black disabled:cursor-not-allowed disabled:opacity-60 sm:w-fit"
-        disabled={pending}
-      >
-        {pending && <ButtonSpinner />}
-        <span>{pending ? tCommon("saving") : tSettings("saveDocumentTerms")}</span>
-      </button>
+      <div className="space-y-4 p-5">
+        <label className="block text-xs font-medium text-[#334155]">
+          {tSettings("documentTermsLabel")}
+          <textarea
+            name="termsText"
+            rows={7}
+            maxLength={2500}
+            value={termsText}
+            onChange={(e) => {
+              setTermsText(e.target.value);
+              clearField("termsText");
+            }}
+            aria-invalid={Boolean(fieldErrors.termsText)}
+            aria-describedby={
+              fieldErrors.termsText ? fieldErrorId("terms", "termsText") : undefined
+            }
+            required
+            className="mt-1.5 w-full rounded-xl border border-[#CBD5E1] bg-white p-3 text-sm leading-relaxed text-[#0F172A] focus:border-[#9A742E] focus:outline-none focus:ring-2 focus:ring-[#9A742E]/15"
+          />
+          <span className="mt-1.5 flex items-center justify-between text-xs text-[#64748B]">
+            <span>{tSettings("documentTermsHint")}</span>
+            <span className="font-mono tabular-nums">{termsText.length} / 2500</span>
+          </span>
+          <FieldError
+            id={fieldErrorId("terms", "termsText")}
+            message={fieldErrors.termsText}
+            className="mt-1 text-xs font-medium text-rose-600"
+          />
+        </label>
+        {showSummaryError && (
+          <p
+            role="alert"
+            className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700"
+          >
+            {translateValidation(t, formError)}
+          </p>
+        )}
+        {!formError && state.message && (
+          <p
+            role="status"
+            className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800"
+          >
+            {translateValidation(t, state.message)}
+          </p>
+        )}
+      </div>
+      <div className="flex justify-end border-t border-[var(--edge)] bg-[#FAFBFD] px-5 py-3.5">
+        <button
+          type="submit"
+          data-keep-light-text
+          aria-busy={pending || undefined}
+          className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl bg-[#9A742E] px-5 text-xs font-semibold text-white shadow-[0_2px_8px_rgba(154,116,46,0.25)] transition hover:bg-[#846224] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto sm:text-sm"
+          disabled={pending}
+        >
+          {pending && <ButtonSpinner />}
+          <span>{pending ? tCommon("saving") : tSettings("saveDocumentTerms")}</span>
+        </button>
+      </div>
     </form>
   );
 }
@@ -523,171 +564,190 @@ export function SignatureForm({
       noValidate
       action={action}
       onSubmit={handleSubmit}
-      className="grid gap-5 rounded-2xl border border-[var(--edge)] bg-[var(--surface)] p-5"
+      className="overflow-hidden rounded-2xl border border-[var(--edge)] bg-white shadow-[0_6px_24px_rgba(15,23,42,0.04)]"
     >
       <input type="hidden" name="operation" value="signature" />
-      <div>
-        <h2 className="text-lg font-semibold">{tSettings("userSignature")}</h2>
-        <p className="mt-1 text-xs text-[var(--muted)]">{tSettings("userSignatureHint")}</p>
-      </div>
-
-      <label className="block text-sm">
-        {tSettings("selectUser")}
-        <select
-          name="userId"
-          required
-          aria-invalid={Boolean(fieldErrors.userId)}
-          aria-describedby={fieldErrors.userId ? fieldErrorId("sig", "userId") : undefined}
-          className="mt-2 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-black/20 px-3"
-          value={userId}
-          onChange={(e) => {
-            setUserId(e.target.value);
-            setFile(null);
-            setDimensions(null);
-            resetErrors();
-            clearPad();
-            if (submitted.current) submitted.current.value = "";
-          }}
-        >
-          {users.map((u) => (
-            <option key={u.id} value={u.id}>
-              {u.name}
-            </option>
-          ))}
-        </select>
-        <FieldError
-          id={fieldErrorId("sig", "userId")}
-          message={fieldErrors.userId}
-          className="mt-1 text-xs text-red-300"
-        />
-      </label>
-
-      <div className="space-y-2">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-sm font-medium">{tSettings("drawSignature")}</span>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={clearPad}
-              disabled={!hasStrokes}
-              className="min-h-9 rounded-lg border border-[var(--edge)] px-3 text-xs disabled:opacity-50"
-            >
-              {tSettings("clearPad")}
-            </button>
-            <button
-              type="button"
-              onClick={applyDrawing}
-              disabled={!hasStrokes}
-              className="min-h-9 rounded-lg border border-[var(--accent)] px-3 text-xs font-medium text-[var(--accent)] disabled:opacity-50"
-            >
-              {tSettings("useDrawing")}
-            </button>
-          </div>
+      <div className="flex items-start gap-3 border-b border-[var(--edge)] bg-[#FAFBFD] px-5 py-4">
+        <span className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#E5D3AD] bg-[#FAF4E6]">
+          <PenTool className="h-4 w-4 text-[#8A6830]" />
+        </span>
+        <div>
+          <h2 className="text-base font-semibold text-[#0F172A]">{tSettings("userSignature")}</h2>
+          <p className="mt-0.5 text-xs text-[#64748B]">{tSettings("userSignatureHint")}</p>
         </div>
-        <canvas
-          ref={canvasRef}
-          width={640}
-          height={180}
-          aria-label={tSettings("drawSignature")}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerEnd}
-          onPointerCancel={handlePointerEnd}
-          onLostPointerCapture={handlePointerEnd}
-          className="h-36 w-full touch-none rounded-xl border border-[var(--edge)] bg-white"
-        />
       </div>
 
-      <div className="flex flex-wrap gap-3">
-        <label className="min-h-11 cursor-pointer content-center rounded-lg border border-[var(--edge)] px-4 text-sm font-medium hover:bg-white/5">
-          {tCommon("takePhoto")}
-          <input
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            capture="environment"
-            className="sr-only"
+      <div className="space-y-5 p-5">
+        <label className="block text-xs font-medium text-[#334155]">
+          {tSettings("selectUser")}
+          <select
+            name="userId"
+            required
+            aria-invalid={Boolean(fieldErrors.userId)}
+            aria-describedby={fieldErrors.userId ? fieldErrorId("sig", "userId") : undefined}
+            className="mt-1.5 min-h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A] focus:border-[#9A742E] focus:outline-none focus:ring-2 focus:ring-[#9A742E]/15"
+            value={userId}
             onChange={(e) => {
-              void selectFile(e.target.files?.[0] ?? null);
-              e.currentTarget.value = "";
+              setUserId(e.target.value);
+              setFile(null);
+              setDimensions(null);
+              resetErrors();
+              clearPad();
+              if (submitted.current) submitted.current.value = "";
             }}
+          >
+            {users.map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.name}
+              </option>
+            ))}
+          </select>
+          <FieldError
+            id={fieldErrorId("sig", "userId")}
+            message={fieldErrors.userId}
+            className="mt-1 text-xs font-medium text-rose-600"
           />
         </label>
-        <label className="min-h-11 cursor-pointer content-center rounded-lg border border-[var(--edge)] px-4 text-sm font-medium hover:bg-white/5">
-          {tSettings("uploadSignature")}
-          <input
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            className="sr-only"
-            onChange={(e) => {
-              void selectFile(e.target.files?.[0] ?? null);
-              e.currentTarget.value = "";
-            }}
-          />
-        </label>
-        <input
-          ref={submitted}
-          type="file"
-          name="signature"
-          required
-          className="sr-only"
-          tabIndex={-1}
-          aria-label={tSettings("userSignature")}
-        />
-      </div>
-      <FieldError
-        id={fieldErrorId("sig", "signature")}
-        message={fieldErrors.signature}
-        className="text-xs text-red-300"
-      />
 
-      {compressing && (
-        <p className="text-xs text-[var(--muted)]" role="status">
-          {tSettings("optimisingSignature")}
-        </p>
-      )}
-
-      {(preview || current) && (
         <div className="space-y-2">
-          <p className="text-xs text-[var(--muted)]">
-            {preview
-              ? `${tSettings("readyToSaveSignature", {
-                  name: file?.name ?? "",
-                  kb: ((file?.size ?? 0) / 1024).toFixed(1),
-                })}${dimensions ? ` · ${dimensions.width}×${dimensions.height}` : ""}`
-              : tSettings("currentlySavedSignature")}
-          </p>
-          <div className="rounded-xl bg-white p-3">
-            {/* biome-ignore lint/performance/noImgElement: uploaded/private authenticated signature image. */}
-            <img
-              src={preview || `/api/user-signatures/${current?.id}`}
-              alt={tSettings("userSignature")}
-              className="h-28 w-full object-contain"
-            />
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-[#334155]">
+              {tSettings("drawSignature")}
+            </span>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={clearPad}
+                disabled={!hasStrokes}
+                className="min-h-8 rounded-lg border border-[#D8DEE8] bg-white px-3 text-xs font-medium text-[#475569] disabled:opacity-50"
+              >
+                {tSettings("clearPad")}
+              </button>
+              <button
+                type="button"
+                onClick={applyDrawing}
+                disabled={!hasStrokes}
+                className="min-h-8 rounded-lg border border-[#D8B467] bg-[#FDF9F0] px-3 text-xs font-semibold text-[#7A5922] disabled:opacity-50"
+              >
+                {tSettings("useDrawing")}
+              </button>
+            </div>
           </div>
+          <canvas
+            ref={canvasRef}
+            width={640}
+            height={180}
+            aria-label={tSettings("drawSignature")}
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerEnd}
+            onPointerCancel={handlePointerEnd}
+            onLostPointerCapture={handlePointerEnd}
+            className="h-36 w-full touch-none rounded-xl border border-dashed border-[#CBD5E1] bg-white"
+          />
         </div>
-      )}
 
-      <p className="text-xs text-[var(--muted)]">{tSettings("signatureStorageNote")}</p>
+        <div className="flex flex-wrap gap-3">
+          <label className="min-h-10 cursor-pointer content-center rounded-xl border border-[#D8DEE8] bg-white px-4 text-xs font-semibold text-[#334155] transition hover:bg-[#F8FAFC] sm:text-sm">
+            {tCommon("takePhoto")}
+            <input
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              capture="environment"
+              className="sr-only"
+              onChange={(e) => {
+                void selectFile(e.target.files?.[0] ?? null);
+                e.currentTarget.value = "";
+              }}
+            />
+          </label>
+          <label className="min-h-10 cursor-pointer content-center rounded-xl border border-[#D8DEE8] bg-white px-4 text-xs font-semibold text-[#334155] transition hover:bg-[#F8FAFC] sm:text-sm">
+            {tSettings("uploadSignature")}
+            <input
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              className="sr-only"
+              onChange={(e) => {
+                void selectFile(e.target.files?.[0] ?? null);
+                e.currentTarget.value = "";
+              }}
+            />
+          </label>
+          <input
+            ref={submitted}
+            type="file"
+            name="signature"
+            required
+            className="sr-only"
+            tabIndex={-1}
+            aria-label={tSettings("userSignature")}
+          />
+        </div>
+        <FieldError
+          id={fieldErrorId("sig", "signature")}
+          message={fieldErrors.signature}
+          className="text-xs font-medium text-rose-600"
+        />
 
-      {showSummaryError && (
-        <p role="alert" className="text-sm text-red-300">
-          {translateValidation(t, formError)}
-        </p>
-      )}
-      {state.message && !formError && (
-        <p role="status" className="text-sm text-[var(--accent)]">
-          {translateValidation(t, state.message)}
-        </p>
-      )}
-      <button
-        type="submit"
-        aria-busy={pending || undefined}
-        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[var(--accent)] px-4 text-sm font-semibold text-black disabled:cursor-not-allowed disabled:opacity-60"
-        disabled={pending || compressing || !file || Boolean(fieldErrors.signature)}
-      >
-        {pending && <ButtonSpinner />}
-        <span>{pending ? tCommon("saving") : tSettings("saveSignature")}</span>
-      </button>
+        {compressing && (
+          <p className="text-xs text-[#64748B]" role="status">
+            {tSettings("optimisingSignature")}
+          </p>
+        )}
+
+        {(preview || current) && (
+          <div className="space-y-2">
+            <p className="text-xs text-[#64748B]">
+              {preview
+                ? `${tSettings("readyToSaveSignature", {
+                    name: file?.name ?? "",
+                    kb: ((file?.size ?? 0) / 1024).toFixed(1),
+                  })}${dimensions ? ` · ${dimensions.width}×${dimensions.height}` : ""}`
+                : tSettings("currentlySavedSignature")}
+            </p>
+            <div className="rounded-xl border border-[#E2E8F0] bg-[#FAFBFD] p-3">
+              {/* biome-ignore lint/performance/noImgElement: uploaded/private authenticated signature image. */}
+              <img
+                src={preview || `/api/user-signatures/${current?.id}`}
+                alt={tSettings("userSignature")}
+                className="h-28 w-full object-contain"
+              />
+            </div>
+          </div>
+        )}
+
+        <p className="text-xs text-[#64748B]">{tSettings("signatureStorageNote")}</p>
+
+        {showSummaryError && (
+          <p
+            role="alert"
+            className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700"
+          >
+            {translateValidation(t, formError)}
+          </p>
+        )}
+        {state.message && !formError && (
+          <p
+            role="status"
+            className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800"
+          >
+            {translateValidation(t, state.message)}
+          </p>
+        )}
+      </div>
+
+      <div className="flex justify-end border-t border-[var(--edge)] bg-[#FAFBFD] px-5 py-3.5">
+        <button
+          type="submit"
+          data-keep-light-text
+          aria-busy={pending || undefined}
+          className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl bg-[#9A742E] px-5 text-xs font-semibold text-white shadow-[0_2px_8px_rgba(154,116,46,0.25)] transition hover:bg-[#846224] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto sm:text-sm"
+          disabled={pending || compressing || !file || Boolean(fieldErrors.signature)}
+        >
+          {pending && <ButtonSpinner />}
+          <span>{pending ? tCommon("saving") : tSettings("saveSignature")}</span>
+        </button>
+      </div>
     </form>
   );
 }

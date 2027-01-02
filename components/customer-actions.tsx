@@ -29,6 +29,7 @@ export function CustomerActions({
   blacklistId,
   mobile,
   blacklistReason,
+  wrap = false,
 }: {
   id: string;
   locale?: string;
@@ -41,6 +42,7 @@ export function CustomerActions({
   blacklistId: string | null;
   mobile: string;
   blacklistReason: string | null;
+  wrap?: boolean;
 }) {
   const t = useTranslations();
   const tCust = useTranslations("customers");
@@ -115,7 +117,11 @@ export function CustomerActions({
   };
   return (
     <>
-      <div className="flex min-w-max flex-nowrap items-center justify-start gap-2 whitespace-nowrap lg:gap-2.5">
+      <div
+        className={`flex items-center justify-start gap-2 ${
+          wrap ? "flex-wrap" : "min-w-max flex-nowrap whitespace-nowrap lg:gap-2.5"
+        }`}
+      >
         <button
           type="button"
           aria-label={`${tCommon("view")} ${name}`}
@@ -217,41 +223,46 @@ export function CustomerActions({
           aria-modal="true"
           aria-label={name}
           onMouseDown={() => setOpen(false)}
-          className="fixed inset-0 z-50 grid place-items-end bg-black/70 sm:place-items-center sm:p-4"
+          className="fixed inset-0 z-50 grid place-items-end bg-[#0B1523]/70 backdrop-blur-[2px] sm:place-items-center sm:p-4"
         >
           <section
             role="document"
             onMouseDown={(e) => e.stopPropagation()}
-            className="max-h-[90dvh] w-full overflow-y-auto rounded-t-2xl bg-[var(--raised)] p-5 text-start sm:max-w-2xl sm:rounded-2xl"
+            className="max-h-[90dvh] w-full overflow-y-auto rounded-t-2xl border border-[#DDE3EC] bg-white p-5 text-start shadow-2xl sm:max-w-2xl sm:rounded-2xl sm:p-6"
           >
-            <div className="flex justify-between">
-              <h2 className="text-xl font-semibold">{name}</h2>
+            <div className="flex items-start justify-between gap-3 border-b border-[#E2E8F0] pb-4">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#8A6420]">
+                  {tCust("eyebrow")}
+                </p>
+                <h2 className="mt-0.5 text-xl font-semibold text-[#0F172A]">{name}</h2>
+              </div>
               <button
                 type="button"
                 aria-label={tCommon("close")}
                 onClick={() => setOpen(false)}
-                className="min-h-11 px-3"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-lg text-[#475569] transition hover:bg-[#F8FAFC] hover:text-[#0F172A]"
               >
                 ×
               </button>
             </div>
-            {loading && <p className="mt-6 text-[var(--muted)]">{tCust("loadingDetails")}</p>}
+            {loading && <p className="mt-6 text-sm text-[#64748B]">{tCust("loadingDetails")}</p>}
             {error && (
               <div className="mt-6">
-                <p role="alert" className="text-red-300">
+                <p role="alert" className="text-sm text-rose-700">
                   {error}
                 </p>
                 <button
                   type="button"
                   onClick={view}
-                  className="mt-3 min-h-11 border border-[var(--edge)] px-3"
+                  className="mt-3 min-h-10 rounded-xl border border-[#D8DEE8] bg-white px-4 text-sm font-medium text-[#334155]"
                 >
                   {tCommon("retry")}
                 </button>
               </div>
             )}
             {details && (
-              <div className="mt-6 grid gap-4 sm:grid-cols-2">
+              <div className="mt-5 grid gap-3 sm:grid-cols-2">
                 {[
                   [tCust("customerId"), details.customerNumber],
                   [tCust("mobileCol"), details.mobile],
@@ -270,17 +281,23 @@ export function CustomerActions({
                     details.blacklist.some((x) => x.isActive) ? tStatus("ACTIVE") : tCommon("none"),
                   ],
                 ].map(([label, value]) => (
-                  <div key={String(label)} className="border-b border-[var(--edge)] pb-2">
-                    <p className="text-xs text-[var(--muted)]">{label}</p>
-                    <p className="break-words">{value}</p>
+                  <div
+                    key={String(label)}
+                    className="rounded-xl border border-[#EEF2F6] bg-[#FAFBFD] px-3.5 py-2.5"
+                  >
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">
+                      {label}
+                    </p>
+                    <p className="mt-0.5 break-words text-sm font-medium text-[#0F172A]">{value}</p>
                   </div>
                 ))}
                 {canViewLedger && (
-                  <div className="sm:col-span-2">
+                  <div className="mt-2 sm:col-span-2">
                     <Link
                       href={`/${locale}/ledger?customerId=${id}` as never}
                       onClick={() => setOpen(false)}
-                      className="inline-flex min-h-11 items-center rounded-lg bg-[var(--accent)] px-4 text-sm font-semibold text-black"
+                      data-keep-light-text
+                      className="inline-flex min-h-11 items-center rounded-xl bg-[#9A742E] px-5 text-sm font-semibold text-white transition hover:bg-[#846224]"
                     >
                       {tCust("openLedger")}
                     </Link>
@@ -297,31 +314,31 @@ export function CustomerActions({
           aria-modal="true"
           aria-label={name}
           onMouseDown={() => !loading && setEditing(false)}
-          className="fixed inset-0 z-50 grid place-items-end bg-black/70 sm:place-items-center sm:p-4"
+          className="fixed inset-0 z-50 grid place-items-end bg-[#0B1523]/70 backdrop-blur-[2px] sm:place-items-center sm:p-4"
         >
           <section
             role="document"
             onMouseDown={(e) => e.stopPropagation()}
-            className="max-h-[90dvh] w-full overflow-y-auto rounded-t-2xl bg-[var(--raised)] p-5 text-start sm:max-w-4xl sm:rounded-2xl"
+            className="max-h-[90dvh] w-full overflow-y-auto rounded-t-2xl border border-[#DDE3EC] bg-white p-5 text-start shadow-2xl sm:max-w-4xl sm:rounded-2xl sm:p-6"
           >
             <button
               type="button"
               aria-label={tCommon("close")}
               onClick={() => setEditing(false)}
-              className="float-end min-h-11 px-3"
+              className="float-end inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-lg text-[#475569] transition hover:bg-[#F8FAFC] hover:text-[#0F172A]"
             >
               ×
             </button>
-            {loading && <p className="mt-6 text-[var(--muted)]">{tCust("loadingCustomer")}</p>}
+            {loading && <p className="mt-6 text-sm text-[#64748B]">{tCust("loadingCustomer")}</p>}
             {error && (
               <div className="mt-6">
-                <p role="alert" className="text-red-300">
+                <p role="alert" className="text-sm text-rose-700">
                   {error}
                 </p>
                 <button
                   type="button"
                   onClick={edit}
-                  className="mt-3 min-h-11 border border-[var(--edge)] px-3"
+                  className="mt-3 min-h-10 rounded-xl border border-[#D8DEE8] bg-white px-4 text-sm font-medium text-[#334155]"
                 >
                   {tCommon("retry")}
                 </button>

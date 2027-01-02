@@ -15,32 +15,32 @@ import {
 function badgeClass(tone: ReportBadgeTone): string {
   switch (tone) {
     case "emerald":
-      return "border-emerald-500/30 bg-emerald-500/15 text-emerald-200";
+      return "border-emerald-200 bg-emerald-50 text-emerald-800";
     case "sky":
-      return "border-sky-500/30 bg-sky-500/15 text-sky-200";
+      return "border-sky-200 bg-sky-50 text-sky-800";
     case "amber":
-      return "border-amber-500/30 bg-amber-500/15 text-amber-200";
+      return "border-amber-200 bg-amber-50 text-amber-800";
     case "red":
-      return "border-red-500/30 bg-red-500/15 text-red-200";
+      return "border-rose-200 bg-rose-50 text-rose-700";
     case "violet":
-      return "border-violet-500/30 bg-violet-500/15 text-violet-200";
+      return "border-violet-200 bg-violet-50 text-violet-800";
     default:
-      return "border-[var(--edge)] bg-white/10 text-[var(--ink)]";
+      return "border-slate-200 bg-slate-100 text-slate-700";
   }
 }
 
 function summaryValueClass(tone: ReportSummaryCard["tone"]): string {
   switch (tone) {
     case "accent":
-      return "text-[var(--accent)]";
+      return "text-[#8A6830]";
     case "emerald":
-      return "text-emerald-300";
+      return "text-emerald-700";
     case "amber":
-      return "text-amber-300";
+      return "text-amber-800";
     case "red":
-      return "text-red-300";
+      return "text-rose-700";
     default:
-      return "text-[var(--ink)]";
+      return "text-[#0F172A]";
   }
 }
 
@@ -181,29 +181,32 @@ export default async function ReportsPage({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-sm text-[var(--accent)]">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0">
+          <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#9A7B4F]">
             {tReports("eyebrow", { number: data.definition.number })}
           </p>
-          <h1 className="mt-2 text-3xl font-semibold">{reportTitle}</h1>
-          <p className="mt-1 text-sm text-[var(--muted)]">{reportDescription}</p>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[#0F172A] sm:text-3xl">
+            {reportTitle}
+          </h1>
+          <p className="mt-1 text-xs text-[var(--muted)] sm:text-sm">{reportDescription}</p>
         </div>
 
-        <div className="flex flex-wrap gap-2 print:hidden">
+        <div className="flex w-full shrink-0 flex-wrap gap-2 sm:w-auto sm:pt-1 print:hidden">
           {canExport && (
             <a
               href={exportHref}
               download
-              className="min-h-11 content-center rounded-lg border border-[var(--edge)] bg-[var(--raised)] px-4 text-sm font-medium text-[var(--ink)] hover:border-[var(--accent)]"
+              className="inline-flex min-h-10 flex-1 items-center justify-center rounded-xl border border-[var(--edge)] bg-white px-4 text-xs font-semibold text-[#1E293B] shadow-[0_1px_3px_rgba(15,23,42,0.04)] transition-colors hover:border-[#C89B4B] hover:text-[#0F172A] sm:flex-initial sm:text-sm"
             >
               {tCommon("exportCsv")}
             </a>
           )}
           {canPrint && (
             <Link
+              data-keep-light-text
               href={printHref as never}
-              className="min-h-11 content-center rounded-lg bg-[var(--accent)] px-4 text-sm font-semibold text-black"
+              className="inline-flex min-h-10 flex-1 items-center justify-center rounded-xl bg-[#9A742E] px-4 text-xs font-semibold text-white shadow-[0_3px_10px_rgba(154,116,46,0.28)] transition-colors hover:bg-[#846224] sm:flex-initial sm:text-sm"
             >
               {tReports("printReport")}
             </Link>
@@ -220,23 +223,23 @@ export default async function ReportsPage({
       {/* Summary Totals */}
       <section
         aria-label={tReports("summaryTotals")}
-        className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
+        className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4"
       >
         {data.summary.map((card) => (
           <div
             key={card.label}
-            className="rounded-xl border border-[var(--edge)] bg-[var(--surface)] p-4"
+            className="rounded-2xl border border-[var(--edge)] bg-white p-3.5 shadow-[0_2px_10px_rgba(15,23,42,0.03)] sm:p-4"
           >
-            <p className="text-xs text-[var(--muted)]">
+            <p className="text-[11px] font-medium text-[var(--muted)] sm:text-xs">
               {translateReportSummary(tReports, card.label)}
             </p>
             <p
-              className={`mt-1 font-mono text-xl font-semibold tabular-nums ${summaryValueClass(card.tone)}`}
+              className={`mt-1 font-mono text-base font-bold tabular-nums sm:text-xl ${summaryValueClass(card.tone)}`}
             >
               {translateSummaryValue(card)}
             </p>
             {card.detail && (
-              <p className="mt-1 text-xs text-[var(--muted)]">
+              <p className="mt-1 text-[11px] text-[var(--muted)]">
                 {translateSummaryDetail(card.detail)}
               </p>
             )}
@@ -245,10 +248,10 @@ export default async function ReportsPage({
       </section>
 
       {/* Report Table */}
-      <section className="space-y-4 rounded-2xl border border-[var(--edge)] bg-[var(--surface)] p-4 sm:p-5">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="text-lg font-semibold">{reportTitle}</h2>
+      <section className="overflow-hidden rounded-2xl border border-[var(--edge)] bg-white shadow-[0_6px_24px_rgba(15,23,42,0.04)]">
+        <div className="flex flex-col gap-1 border-b border-[var(--edge)] bg-[#FAFBFD] px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+          <div className="min-w-0">
+            <h2 className="truncate text-base font-semibold text-[#0F172A]">{reportTitle}</h2>
             <p className="text-xs text-[var(--muted)]">
               {data.totalRows
                 ? tReports("matchingCount", {
@@ -260,29 +263,82 @@ export default async function ReportsPage({
               · {tReports("allTimestampsOman")}
             </p>
           </div>
-          <span className="text-xs text-[var(--muted)]">
+          <span className="shrink-0 text-xs font-medium tabular-nums text-[var(--muted)]">
             {tCommon("pageOf", { page: data.page, total: data.totalPages })} (
             {tCommon("perPage", { count: data.pageSize })})
           </span>
         </div>
 
-        <div className="overflow-x-auto rounded-xl border border-[var(--edge)]">
+        {/* Mobile Cards (Zero Horizontal Scroll) */}
+        <div className="space-y-3 bg-[#F1F5F9] p-3 lg:hidden">
+          {data.rows.map((row) => (
+            <article
+              key={row.id}
+              className="grid grid-cols-2 gap-2.5 rounded-xl border border-[var(--edge)] bg-white p-3.5 text-xs shadow-[0_2px_8px_rgba(15,23,42,0.06)]"
+            >
+              {data.columns.map((col, colIdx) => {
+                const cell = row.cells[col.key] ?? { text: "—" };
+                const displayText = translateCellValue(col.key, cell.text, Boolean(cell.badgeTone));
+                return (
+                  <div
+                    key={col.key}
+                    className={`min-w-0 ${colIdx === 0 ? "col-span-2 border-b border-[var(--edge)] pb-2" : ""}`}
+                  >
+                    <p className="text-[10px] font-semibold uppercase tracking-wide text-[#64748B]">
+                      {translateReportColumn(tReports, col.label)}
+                    </p>
+                    <div
+                      className={`mt-0.5 break-words ${col.mono ? "font-mono tabular-nums" : ""}`}
+                    >
+                      {cell.badgeTone ? (
+                        <span
+                          className={`inline-flex rounded-full border px-2 py-0.5 font-sans text-[11px] font-semibold ${badgeClass(cell.badgeTone)}`}
+                        >
+                          {displayText}
+                        </span>
+                      ) : cell.href ? (
+                        <Link
+                          href={cell.href as never}
+                          className="font-semibold text-[#8A6830] hover:underline"
+                        >
+                          {displayText}
+                        </Link>
+                      ) : (
+                        <span className="font-medium text-[#0F172A]">{displayText}</span>
+                      )}
+                      {cell.subtext && (
+                        <p className="mt-0.5 font-sans text-[10.5px] text-[var(--muted)]">
+                          {cell.subtext}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </article>
+          ))}
+          {!data.rows.length && (
+            <div className="rounded-xl border border-[var(--edge)] bg-white p-8 text-center text-sm text-[var(--muted)]">
+              {tReports("noMatching", { title: reportTitle })}
+            </div>
+          )}
+        </div>
+
+        {/* Desktop Table */}
+        <div className="hidden overflow-x-auto lg:block">
           <table className="min-w-[60rem] w-full text-sm">
-            <thead className="bg-[var(--raised)] text-xs uppercase tracking-wide text-[var(--muted)]">
+            <thead className="border-b border-[var(--edge)] bg-[var(--raised)] text-[10.5px] font-bold uppercase tracking-[0.07em] text-[#64748B]">
               <tr>
                 {data.columns.map((col) => (
-                  <th key={col.key} className={`px-3 py-3 ${alignClass(col.align)}`}>
+                  <th key={col.key} className={`px-4 py-3 ${alignClass(col.align)}`}>
                     {translateReportColumn(tReports, col.label)}
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody>
+            <tbody className="divide-y divide-[var(--edge)]">
               {data.rows.map((row) => (
-                <tr
-                  key={row.id}
-                  className="border-t border-[var(--edge)] align-top transition-colors hover:bg-white/5"
-                >
+                <tr key={row.id} className="align-top transition-colors hover:bg-[#FAF8F4]">
                   {data.columns.map((col) => {
                     const cell = row.cells[col.key] ?? { text: "—" };
                     const displayText = translateCellValue(
@@ -293,25 +349,25 @@ export default async function ReportsPage({
                     return (
                       <td
                         key={col.key}
-                        className={`px-3 py-3 ${alignClass(col.align)} ${
-                          col.mono ? "font-mono text-xs tabular-nums" : ""
+                        className={`px-4 py-3 text-xs ${alignClass(col.align)} ${
+                          col.mono ? "font-mono tabular-nums" : ""
                         }`}
                       >
                         {cell.badgeTone ? (
                           <span
-                            className={`inline-flex rounded-full border px-2.5 py-0.5 font-sans text-xs font-medium ${badgeClass(cell.badgeTone)}`}
+                            className={`inline-flex rounded-full border px-2.5 py-0.5 font-sans text-[11px] font-semibold ${badgeClass(cell.badgeTone)}`}
                           >
                             {displayText}
                           </span>
                         ) : cell.href ? (
                           <Link
                             href={cell.href as never}
-                            className="text-[var(--accent)] hover:underline"
+                            className="font-semibold text-[#8A6830] hover:underline"
                           >
                             {displayText}
                           </Link>
                         ) : (
-                          <span>{displayText}</span>
+                          <span className="text-[#0F172A]">{displayText}</span>
                         )}
                         {cell.subtext && (
                           <p className="mt-0.5 font-sans text-[11px] text-[var(--muted)]">
@@ -326,18 +382,19 @@ export default async function ReportsPage({
             </tbody>
           </table>
           {!data.rows.length && (
-            <p className="p-8 text-sm text-[var(--muted)]">
+            <p className="p-8 text-center text-sm text-[var(--muted)]">
               {tReports("noMatching", { title: reportTitle })}
             </p>
           )}
         </div>
 
-        {data.totalPages > 1 && (
+        {/* Consistent Pagination Footer */}
+        {data.totalRows > 0 && (
           <nav
             aria-label={reportTitle}
-            className="flex flex-wrap items-center justify-between gap-3 text-sm"
+            className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--edge)] bg-[#FAFBFD] px-4 py-3 text-xs sm:px-5 sm:text-sm"
           >
-            <span className="text-xs text-[var(--muted)]">
+            <span className="tabular-nums text-[var(--muted)]">
               {tCommon("showingRange", {
                 start: rangeStart,
                 end: rangeEnd,
@@ -345,24 +402,38 @@ export default async function ReportsPage({
               })}
             </span>
             <div className="flex items-center gap-2">
-              {data.page > 1 && (
+              {data.page > 1 ? (
                 <Link
                   href={pageHref(data.page - 1) as never}
-                  className="min-h-10 content-center rounded-lg border border-[var(--edge)] px-3 hover:border-[var(--accent)]"
+                  className="inline-flex min-h-9 items-center rounded-lg border border-[var(--edge)] bg-white px-3 font-medium text-[#1E293B] transition-colors hover:border-[#C89B4B]"
                 >
                   {tCommon("previous")}
                 </Link>
+              ) : (
+                <span
+                  aria-disabled="true"
+                  className="inline-flex min-h-9 cursor-not-allowed items-center rounded-lg border border-[var(--edge)] bg-[var(--raised)] px-3 font-medium text-[#94A3B8]"
+                >
+                  {tCommon("previous")}
+                </span>
               )}
-              <span className="px-2 text-[var(--muted)]">
+              <span className="px-1 tabular-nums text-[var(--muted)]">
                 {tCommon("pageOf", { page: data.page, total: data.totalPages })}
               </span>
-              {data.page < data.totalPages && (
+              {data.page < data.totalPages ? (
                 <Link
                   href={pageHref(data.page + 1) as never}
-                  className="min-h-10 content-center rounded-lg border border-[var(--edge)] px-3 hover:border-[var(--accent)]"
+                  className="inline-flex min-h-9 items-center rounded-lg border border-[var(--edge)] bg-white px-3 font-medium text-[#1E293B] transition-colors hover:border-[#C89B4B]"
                 >
                   {tCommon("next")}
                 </Link>
+              ) : (
+                <span
+                  aria-disabled="true"
+                  className="inline-flex min-h-9 cursor-not-allowed items-center rounded-lg border border-[var(--edge)] bg-[var(--raised)] px-3 font-medium text-[#94A3B8]"
+                >
+                  {tCommon("next")}
+                </span>
               )}
             </div>
           </nav>

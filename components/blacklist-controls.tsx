@@ -3,6 +3,7 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState, useTransition } from "react";
+import { Search } from "@/components/erp-icons";
 import { InlineLoadingBar } from "@/components/loading-ui";
 import {
   canonicalQuery,
@@ -87,51 +88,80 @@ export function BlacklistControls({
         : activeCount + removedCount;
 
   return (
-    <div className="mt-6 space-y-3" aria-busy={pending}>
-      <div className="flex max-w-xl gap-2">
-        <label className="min-w-0 flex-1 text-sm">
-          <span className="sr-only">{tCommon("search")}</span>
-          <input
-            value={query}
-            maxLength={120}
-            onChange={(event) => {
-              const value = event.target.value;
-              setQuery(value);
-              queryRef.current = value;
-              debouncedSearch.run(value);
-            }}
-            placeholder={tBl("searchPlaceholder")}
-            className="min-h-11 w-full rounded-lg border border-[var(--edge)] bg-[var(--surface)] px-3"
-          />
-        </label>
-        {query && (
-          <button
-            type="button"
-            onClick={() => {
-              debouncedSearch.cancel();
-              setQuery("");
-              queryRef.current = "";
-              navigate("");
-            }}
-            className="min-h-11 rounded-lg border border-[var(--edge)] px-4 text-sm"
-          >
-            {tCommon("clear")}
-          </button>
-        )}
+    <div
+      className="space-y-3 rounded-2xl border border-[var(--edge)] bg-white p-4 shadow-[0_6px_24px_rgba(15,23,42,0.04)]"
+      aria-busy={pending}
+    >
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex max-w-xl flex-1 gap-2">
+          <label className="relative min-w-0 flex-1 text-sm">
+            <span className="sr-only">{tCommon("search")}</span>
+            <Search
+              aria-hidden="true"
+              className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94A3B8]"
+            />
+            <input
+              value={query}
+              maxLength={120}
+              onChange={(event) => {
+                const value = event.target.value;
+                setQuery(value);
+                queryRef.current = value;
+                debouncedSearch.run(value);
+              }}
+              placeholder={tBl("searchPlaceholder")}
+              className="min-h-11 w-full rounded-xl border border-[#CBD5E1] bg-white ps-9 pe-3 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#9A742E] focus:outline-none focus:ring-2 focus:ring-[#9A742E]/15"
+            />
+          </label>
+          {query && (
+            <button
+              type="button"
+              onClick={() => {
+                debouncedSearch.cancel();
+                setQuery("");
+                queryRef.current = "";
+                navigate("");
+              }}
+              className="min-h-11 rounded-xl border border-[#D8DEE8] bg-white px-4 text-sm font-medium text-[#475569] transition hover:bg-[#F8FAFC]"
+            >
+              {tCommon("clear")}
+            </button>
+          )}
+        </div>
+
+        <p className="shrink-0 text-xs font-medium text-[#64748B]" role="status">
+          {pending ? tBl("updatingRegister") : tBl("matchingRecords", { count: total })}
+        </p>
       </div>
 
       <div className="flex max-w-full flex-wrap items-center gap-2">
-        {statusOptions.map(([value, label]) => (
-          <button
-            key={value}
-            type="button"
-            onClick={() => navigate(queryRef.current, value)}
-            aria-pressed={status === value}
-            className={`min-h-10 shrink-0 rounded-full border px-3 text-sm ${status === value ? "border-[var(--accent)] bg-[var(--accent)] font-medium text-black" : "border-[var(--edge)]"}`}
-          >
-            {label} ({countFor(value)})
-          </button>
-        ))}
+        {statusOptions.map(([value, label]) => {
+          const active = status === value;
+          return (
+            <button
+              key={value}
+              type="button"
+              onClick={() => navigate(queryRef.current, value)}
+              aria-pressed={active}
+              data-keep-light-text={active ? "" : undefined}
+              className={`inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium transition ${
+                active
+                  ? "border-[#0F1C2E] bg-[#0F1C2E] text-white shadow-sm"
+                  : "border-[#D8DEE8] bg-white text-[#334155] hover:border-[#9A742E]/50 hover:bg-[#FDF9F0]"
+              }`}
+            >
+              <span>{label}</span>
+              <span
+                data-keep-light-text={active ? "" : undefined}
+                className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
+                  active ? "bg-white/15 text-white" : "bg-[#F1F5F9] text-[#64748B]"
+                }`}
+              >
+                {countFor(value)}
+              </span>
+            </button>
+          );
+        })}
         {(status !== "all" || query) && (
           <button
             type="button"
@@ -141,16 +171,13 @@ export function BlacklistControls({
               queryRef.current = "";
               navigate("", "all");
             }}
-            className="min-h-10 px-2 text-sm text-[var(--accent)]"
+            className="min-h-9 px-2 text-xs font-semibold text-[#8A6420] hover:underline"
           >
             {tCommon("resetFilters")}
           </button>
         )}
       </div>
 
-      <p className="text-sm text-[var(--muted)]" role="status">
-        {pending ? tBl("updatingRegister") : tBl("matchingRecords", { count: total })}
-      </p>
       <InlineLoadingBar pending={pending} />
     </div>
   );

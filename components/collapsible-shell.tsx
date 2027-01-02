@@ -140,11 +140,11 @@ export function CollapsibleAppShell({
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") setMobileOpen(false);
     };
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const prevOverflow = document.documentElement.style.overflow;
+    document.documentElement.style.overflow = "hidden";
     document.addEventListener("keydown", onKeyDown);
     return () => {
-      document.body.style.overflow = prevOverflow;
+      document.documentElement.style.overflow = prevOverflow;
       document.removeEventListener("keydown", onKeyDown);
     };
   }, [mobileOpen]);
@@ -160,14 +160,14 @@ export function CollapsibleAppShell({
       data-sidebar-collapsed={collapsed ? "true" : "false"}
       className="min-h-screen min-w-0 bg-[var(--canvas)] text-[var(--ink)] lg:flex"
     >
-      {/* Desktop Executive Navy & Gold Sidebar (collapsible) */}
+      {/* Desktop Executive Navy & Gold Sidebar (fixed to viewport so drawers never cause jumps) */}
       {!collapsed && (
         <aside
           id="concierge-sidebar"
           data-app-ui
           data-concierge-rail
           data-dark-surface
-          className="hidden shrink-0 border-e border-white/10 bg-gradient-to-b from-[#0F1C2E] via-[#13243B] to-[#0D1828] text-[#F8FAFC] shadow-[4px_0_24px_rgba(15,28,46,0.16)] lg:sticky lg:top-0 lg:flex lg:h-dvh lg:w-[276px] lg:flex-col xl:w-[288px] print:hidden"
+          className="hidden shrink-0 border-e border-white/10 bg-gradient-to-b from-[#0F1C2E] via-[#13243B] to-[#0D1828] text-[#F8FAFC] shadow-[4px_0_24px_rgba(15,28,46,0.16)] lg:fixed lg:inset-y-0 lg:start-0 lg:z-20 lg:flex lg:w-[276px] lg:flex-col xl:w-[288px] print:hidden"
         >
           <div className="flex flex-1 flex-col gap-5 overflow-y-auto px-4 py-5 xl:px-5 xl:py-6">
             {/* Brand Title, Language Pill & Collapse Button */}
@@ -201,9 +201,9 @@ export function CollapsibleAppShell({
           <div className="border-t border-white/10 bg-[#0B1523]/70 px-4 py-3.5 xl:px-5">
             <div className="flex items-center justify-between gap-2">
               {sidebarIdentity}
-              <div className="flex shrink-0 items-center gap-1">
-                <OperationalFilters direction="up" />
-                <LogoutButton />
+              <div className="flex shrink-0 items-center gap-1.5">
+                <OperationalFilters direction="up" variant="sidebar" />
+                <LogoutButton variant="sidebar" />
               </div>
             </div>
           </div>
@@ -256,10 +256,13 @@ export function CollapsibleAppShell({
               {sidebarBody}
             </div>
 
-            <div className="border-t border-white/10 bg-[#0B1523]/70 px-4 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))]">
+            <div className="space-y-3 border-t border-white/10 bg-[#0B1523]/70 px-4 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))]">
               <div className="flex items-center justify-between gap-2">
                 {sidebarIdentity}
                 <LanguageSwitcher className="shrink-0 rounded-lg border border-[#D8B467]/40 bg-white/[0.05] px-2.5 py-1.5 text-xs font-semibold text-[#F0D394] transition-colors hover:bg-[#D8B467]/20" />
+              </div>
+              <div className="flex justify-end border-t border-white/10 pt-2.5">
+                <LogoutButton variant="drawer" />
               </div>
             </div>
           </aside>
@@ -267,26 +270,29 @@ export function CollapsibleAppShell({
       )}
 
       {/* Right Column: Mobile/Tablet Header, Collapsed Desktop Top Bar, and Main Canvas */}
-      <div className="flex min-w-0 max-w-full flex-1 flex-col overflow-x-clip">
+      <div
+        className={`flex min-w-0 max-w-full flex-1 flex-col overflow-x-clip ${
+          collapsed ? "" : "lg:ps-[276px] xl:ps-[288px]"
+        }`}
+      >
         {/* Mobile & Tablet Executive Navy Header (< 1024px) */}
         <header
           data-app-ui
           data-dark-surface
-          className="sticky top-0 z-30 flex min-h-15 w-full max-w-[100vw] items-center justify-between gap-1 border-b border-white/10 bg-[#0F1C2E]/96 px-2.5 text-[#F8FAFC] shadow-[0_2px_12px_rgba(15,28,46,0.18)] backdrop-blur sm:gap-2 sm:px-4 lg:hidden print:hidden"
+          className="sticky top-0 z-30 flex h-14 w-full max-w-[100vw] items-center justify-between gap-2 border-b border-white/10 bg-[#0F1C2E]/96 px-3 text-[#F8FAFC] shadow-[0_2px_12px_rgba(15,28,46,0.18)] backdrop-blur sm:h-15 sm:px-4 lg:hidden print:hidden"
         >
           <Link
             href={`/${locale}` as never}
-            className="flex min-w-0 items-center gap-2 truncate text-xs font-bold tracking-[0.12em] text-[#FFFFFF] sm:text-sm sm:tracking-[0.18em]"
+            className="flex min-w-0 shrink items-center truncate text-[13px] font-bold tracking-[0.14em] text-[#FFFFFF] sm:text-sm sm:tracking-[0.18em]"
           >
             <span className="truncate">
               MUSCAT <span className="text-[#E0BD72]">CARS</span>
             </span>
           </Link>
-          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             {mobileNotification}
-            <OperationalFilters direction="down" />
-            <LanguageSwitcher className="rounded-lg border border-[#D8B467]/40 bg-white/[0.06] px-2 py-1.5 text-[11px] font-semibold text-[#F0D394] transition-colors hover:bg-[#D8B467]/20 sm:px-2.5 sm:text-xs" />
-            <LogoutButton />
+            <OperationalFilters direction="down" variant="mobileHeader" />
+            <LanguageSwitcher className="inline-flex h-9 shrink-0 items-center rounded-lg border border-[#D8B467]/40 bg-white/[0.06] px-2.5 text-[11px] font-semibold text-[#F0D394] transition-colors hover:bg-[#D8B467]/20 sm:text-xs" />
             <button
               type="button"
               onClick={() => setMobileOpen((prev) => !prev)}
@@ -294,7 +300,7 @@ export function CollapsibleAppShell({
               aria-controls="mobile-concierge-drawer"
               aria-label={mobileOpen ? t("hideSidebar") : t("showSidebar")}
               title={mobileOpen ? t("hideSidebar") : t("showSidebar")}
-              className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg text-[#FFFFFF] transition active:scale-95 hover:bg-white/10 hover:text-[#F0D394] sm:h-10 sm:w-10"
+              className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-white/15 bg-white/[0.06] text-[#FFFFFF] transition active:scale-95 hover:border-[#D8B467]/50 hover:bg-white/12 hover:text-[#F0D394]"
             >
               <HamburgerIcon open={mobileOpen} />
             </button>

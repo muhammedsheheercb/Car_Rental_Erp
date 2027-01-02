@@ -112,16 +112,34 @@ export function BranchActions({ branch }: { branch: Branch }) {
           aria-modal="true"
           aria-label={tAdmin("editBranch")}
           onMouseDown={() => !pending && setEditing(false)}
-          className="fixed inset-0 z-40 grid place-items-end bg-black/70 sm:place-items-center sm:p-4"
+          className="fixed inset-0 z-40 grid place-items-end bg-[#0F1C2E]/45 backdrop-blur-[2px] sm:place-items-center sm:p-4"
         >
           <form
             noValidate
             onSubmit={submitEdit}
             onMouseDown={(event) => event.stopPropagation()}
-            className="max-h-[calc(100dvh-1rem)] w-full max-w-md overflow-y-auto rounded-t-2xl border border-[var(--edge)] bg-[var(--raised)] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] text-start sm:rounded-2xl sm:p-6"
+            className="max-h-[calc(100dvh-1rem)] w-full max-w-md overflow-y-auto rounded-t-2xl border border-[#DDE3EC] bg-white p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] text-start shadow-2xl sm:rounded-2xl sm:p-6"
           >
-            <h2 className="text-lg font-semibold">{tAdmin("editBranch")}</h2>
-            <label className="mt-4 block text-sm">
+            <div className="flex items-start justify-between gap-3 border-b border-[#E2E8F0] pb-3.5">
+              <div>
+                <p className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-[#9A7B4F]">
+                  {tAdmin("eyebrow")}
+                </p>
+                <h2 className="mt-0.5 text-lg font-semibold text-[#0F172A]">
+                  {tAdmin("editBranch")}
+                </h2>
+              </div>
+              <button
+                type="button"
+                aria-label={tCommon("close")}
+                disabled={pending}
+                onClick={() => setEditing(false)}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#E2E8F0] text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A]"
+              >
+                ×
+              </button>
+            </div>
+            <label className="mt-4 block text-xs font-medium text-[#334155]">
               {tAdmin("branchName")}
               <input
                 required
@@ -137,11 +155,15 @@ export function BranchActions({ branch }: { branch: Branch }) {
                   setName(event.target.value);
                   clearField("name");
                 }}
-                className="mt-2 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-black/20 px-3"
+                className="mt-1.5 min-h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A] focus:border-[#9A742E] focus:outline-none focus:ring-2 focus:ring-[#9A742E]/15"
               />
-              <FieldError id={fieldErrorId(`br-${branch.id}`, "name")} message={fieldErrors.name} />
+              <FieldError
+                id={fieldErrorId(`br-${branch.id}`, "name")}
+                message={fieldErrors.name}
+                className="mt-1 text-xs font-medium text-rose-600"
+              />
             </label>
-            <label className="mt-4 block text-sm">
+            <label className="mt-4 block text-xs font-medium text-[#334155]">
               {tAdmin("locationCol")}
               <input
                 required
@@ -157,40 +179,45 @@ export function BranchActions({ branch }: { branch: Branch }) {
                   setLocation(event.target.value);
                   clearField("location");
                 }}
-                className="mt-2 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-black/20 px-3"
+                className="mt-1.5 min-h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A] focus:border-[#9A742E] focus:outline-none focus:ring-2 focus:ring-[#9A742E]/15"
               />
               <FieldError
                 id={fieldErrorId(`br-${branch.id}`, "location")}
                 message={fieldErrors.location}
+                className="mt-1 text-xs font-medium text-rose-600"
               />
             </label>
-            <label className="mt-4 block text-sm">
+            <label className="mt-4 block text-xs font-medium text-[#334155]">
               {tAdmin("branchCode")}
               <input
                 value={branch.code}
                 disabled
-                className="mt-2 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-black/40 px-3 font-mono text-[var(--muted)]"
+                className="mt-1.5 min-h-10 w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 font-mono text-sm text-[#64748B]"
               />
             </label>
             {showSummaryError && (
-              <p role="alert" className="mt-3 text-sm text-red-400">
+              <p
+                role="alert"
+                className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700"
+              >
                 {translateValidation(t, formError)}
               </p>
             )}
-            <div className="mt-6 flex flex-col-reverse gap-3 min-[360px]:flex-row min-[360px]:justify-end">
+            <div className="mt-6 flex flex-col-reverse gap-2.5 min-[360px]:flex-row min-[360px]:justify-end">
               <button
                 type="button"
                 disabled={pending}
                 onClick={() => setEditing(false)}
-                className="min-h-11 px-4"
+                className="min-h-10 rounded-xl border border-[#D8DEE8] bg-white px-4 text-xs font-semibold text-[#334155] hover:bg-[#F8FAFC]"
               >
                 {tCommon("cancel")}
               </button>
               <button
                 type="submit"
                 disabled={pending}
+                data-keep-light-text
                 aria-busy={pending || undefined}
-                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[var(--accent)] px-4 font-semibold text-black disabled:cursor-not-allowed disabled:opacity-60"
+                className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-[#9A742E] px-5 text-xs font-semibold text-white transition hover:bg-[#846224] disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {pending && <ButtonSpinner />}
                 <span>{pending ? tCommon("updating") : tCommon("update")}</span>

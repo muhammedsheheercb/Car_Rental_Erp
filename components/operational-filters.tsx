@@ -3,6 +3,7 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState, useTransition } from "react";
+import { SlidersHorizontal } from "@/components/erp-icons";
 import { InlineLoadingBar } from "@/components/loading-ui";
 import {
   canonicalQuery,
@@ -20,7 +21,13 @@ const fields = [
   ["model", "model"],
 ] as const;
 
-export function OperationalFilters({ direction = "down" }: { direction?: "down" | "up" }) {
+export function OperationalFilters({
+  direction = "down",
+  variant = "topbar",
+}: {
+  direction?: "down" | "up";
+  variant?: "sidebar" | "mobileHeader" | "topbar";
+}) {
   const tNav = useTranslations("nav");
   const tFilters = useTranslations("filters");
   const tCommon = useTranslations("common");
@@ -34,6 +41,8 @@ export function OperationalFilters({ direction = "down" }: { direction?: "down" 
   const activeParamsRef = useRef(new URLSearchParams(searchParams.toString()));
   const [syncGuard] = useState(createUrlSyncGuard);
   const containerRef = useRef<HTMLDetailsElement>(null);
+
+  const activeCount = fields.filter(([name]) => Boolean(searchParams.get(name)?.trim())).length;
 
   const commitApply = (next: Record<string, string>) => {
     const base = activeParamsRef.current;
@@ -89,6 +98,13 @@ export function OperationalFilters({ direction = "down" }: { direction?: "down" 
     };
   }, [open]);
 
+  const summaryClass =
+    variant === "mobileHeader"
+      ? "relative inline-flex h-9 w-9 shrink-0 cursor-pointer list-none items-center justify-center rounded-lg border border-white/15 bg-white/[0.06] text-[#F8FAFC] transition-colors hover:border-[#D8B467]/50 hover:bg-white/12 hover:text-[#F0D394]"
+      : variant === "sidebar"
+        ? "relative inline-flex h-8 w-8 shrink-0 cursor-pointer list-none items-center justify-center rounded-lg border border-white/15 bg-white/[0.06] text-[#E2E8F0] transition-colors hover:border-[#D8B467]/50 hover:bg-[#D8B467]/15 hover:text-[#F0D394]"
+        : "relative inline-flex h-9 shrink-0 cursor-pointer list-none items-center gap-1.5 rounded-lg border border-[#D8DEE8] bg-white px-3 text-xs font-semibold text-[#334155] transition-colors hover:border-[#C89B4B] hover:text-[#8A6420]";
+
   return (
     <details
       ref={containerRef}
@@ -96,20 +112,29 @@ export function OperationalFilters({ direction = "down" }: { direction?: "down" 
       onToggle={(event) => setOpen((event.target as HTMLDetailsElement).open)}
       className="relative"
     >
-      <summary className="min-h-11 cursor-pointer list-none content-center rounded-lg px-2 text-xs text-[var(--muted)] transition-colors hover:bg-[var(--raised)] hover:text-[var(--ink)] sm:text-sm">
-        {tNav("filters")}
+      <summary aria-label={tNav("filters")} title={tNav("filters")} className={summaryClass}>
+        <SlidersHorizontal className="h-4 w-4 shrink-0" />
+        {variant === "topbar" && <span>{tNav("filters")}</span>}
+        {activeCount > 0 && (
+          <span
+            aria-hidden="true"
+            className="absolute -end-1 -top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#C89B4B] px-1 font-mono text-[9px] font-bold leading-none text-[#0F1C2E]"
+          >
+            {activeCount}
+          </span>
+        )}
       </summary>
       <div
-        className={`z-50 rounded-2xl border border-[var(--edge)] bg-[var(--raised)] p-3.5 text-[var(--ink)] shadow-2xl ${
+        className={`z-50 rounded-2xl border border-[var(--edge)] bg-white p-3.5 text-[#0F172A] shadow-2xl ${
           direction === "up"
-            ? "fixed inset-x-3 bottom-20 mx-auto max-w-sm sm:absolute sm:inset-x-auto sm:bottom-12 sm:start-0 sm:w-80"
-            : "fixed inset-x-3 top-16 mx-auto max-w-sm sm:absolute sm:inset-x-auto sm:end-0 sm:top-12 sm:w-80"
+            ? "fixed inset-x-3 bottom-20 mx-auto max-w-sm sm:absolute sm:inset-x-auto sm:bottom-11 sm:end-0 sm:w-80"
+            : "fixed inset-x-3 top-[4.15rem] mx-auto max-w-sm sm:absolute sm:inset-x-auto sm:end-0 sm:top-11 sm:w-80"
         }`}
       >
-        <p className="mb-2 text-xs text-[var(--muted)]">{tFilters("operationalHint")}</p>
+        <p className="mb-2.5 text-xs text-[#64748B]">{tFilters("operationalHint")}</p>
         <div className="grid gap-2">
           {fields.map(([name, labelKey]) => (
-            <label key={name} className="grid gap-1 text-xs">
+            <label key={name} className="grid gap-1 text-xs font-medium text-[#334155]">
               {tFilters(labelKey)}
               <input
                 value={values[name] ?? ""}
@@ -120,7 +145,7 @@ export function OperationalFilters({ direction = "down" }: { direction?: "down" 
                   valuesRef.current = next;
                   debouncedApply.run(next);
                 }}
-                className="min-h-10 border border-[var(--edge)] bg-[var(--surface)] px-2 text-sm"
+                className="min-h-9 rounded-lg border border-[#CBD5E1] bg-white px-2.5 text-sm text-[#0F172A] focus:border-[#9A742E] focus:outline-none focus:ring-2 focus:ring-[#9A742E]/15"
               />
             </label>
           ))}
@@ -135,11 +160,11 @@ export function OperationalFilters({ direction = "down" }: { direction?: "down" 
                 valuesRef.current = next;
                 apply(next);
               }}
-              className="min-h-10 px-2 text-sm text-[var(--accent-ink)]"
+              className="min-h-9 px-2 text-xs font-semibold text-[#8A6420] hover:underline"
             >
               {tCommon("clearFilters")}
             </button>
-            {pending && <span className="text-xs text-[var(--muted)]">{tCommon("updating")}</span>}
+            {pending && <span className="text-xs text-[#64748B]">{tCommon("updating")}</span>}
           </div>
           <InlineLoadingBar pending={pending} />
         </div>

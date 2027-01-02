@@ -172,30 +172,30 @@ export function UserActions({
           aria-modal="true"
           aria-label={tAdmin("editUserTitle", { name: user.displayName })}
           onMouseDown={() => !pending && setEditing(false)}
-          className="fixed inset-0 z-50 grid place-items-end bg-black/75 sm:place-items-center sm:p-4"
+          className="fixed inset-0 z-50 grid place-items-end bg-[#0F1C2E]/45 backdrop-blur-[2px] sm:place-items-center sm:p-4"
         >
           <form
             noValidate
             onSubmit={submitEdit}
             onMouseDown={(event) => event.stopPropagation()}
-            className="max-h-[calc(100dvh-.5rem)] w-full overflow-y-auto rounded-t-2xl border border-[var(--edge)] bg-[var(--raised)] text-start sm:max-h-[90vh] sm:max-w-2xl sm:rounded-2xl"
+            className="max-h-[calc(100dvh-.5rem)] w-full overflow-y-auto rounded-t-2xl border border-[#DDE3EC] bg-white text-start shadow-2xl sm:max-h-[90vh] sm:max-w-2xl sm:rounded-2xl"
           >
-            <header className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-[var(--edge)] bg-[var(--raised)] p-5 sm:p-6">
+            <header className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-[#E2E8F0] bg-white px-5 py-4 sm:px-6 sm:py-5">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-[var(--accent)]">
+                <p className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-[#9A7B4F]">
                   {tAdmin("userAccessEyebrow")}
                 </p>
-                <h2 className="mt-1 text-xl font-semibold">
+                <h2 className="mt-0.5 text-lg font-semibold text-[#0F172A]">
                   {tAdmin("editUserTitle", { name: user.displayName })}
                 </h2>
-                <p className="mt-1 font-mono text-xs text-[var(--muted)]">{user.username}</p>
+                <p className="mt-0.5 font-mono text-xs text-[#64748B]">{user.username}</p>
               </div>
               <button
                 type="button"
                 aria-label={tCommon("close")}
                 disabled={pending}
                 onClick={() => setEditing(false)}
-                className="min-h-11 px-3 text-lg"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#E2E8F0] text-lg text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A]"
               >
                 ×
               </button>
@@ -203,7 +203,7 @@ export function UserActions({
 
             <div className="p-5 sm:p-6">
               <div className="grid gap-4 sm:grid-cols-2">
-                <label className="block text-sm">
+                <label className="block text-xs font-medium text-[#334155]">
                   {tAdmin("displayName")}
                   <input
                     name="displayName"
@@ -217,15 +217,15 @@ export function UserActions({
                         ? fieldErrorId(`usr-${user.id}`, "displayName")
                         : undefined
                     }
-                    className="mt-2 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-black/20 px-3"
+                    className="mt-1.5 min-h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A] focus:border-[#9A742E] focus:outline-none focus:ring-2 focus:ring-[#9A742E]/15"
                   />
                   <FieldError
                     id={fieldErrorId(`usr-${user.id}`, "displayName")}
                     message={fieldErrors.displayName}
-                    className="mt-1 text-xs text-red-300"
+                    className="mt-1 text-xs font-medium text-rose-600"
                   />
                 </label>
-                <label className="block text-sm">
+                <label className="block text-xs font-medium text-[#334155]">
                   {tAdmin("roleCol")}
                   <select
                     name="role"
@@ -235,7 +235,7 @@ export function UserActions({
                       clearField("branchIds");
                     }}
                     aria-invalid={Boolean(fieldErrors.role)}
-                    className="mt-2 min-h-11 w-full rounded-lg border border-[var(--edge)] bg-black/20 px-3"
+                    className="mt-1.5 min-h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A] focus:border-[#9A742E] focus:outline-none focus:ring-2 focus:ring-[#9A742E]/15"
                   >
                     {assignableRoles.map((role) => (
                       <option key={role} value={role}>
@@ -246,18 +246,20 @@ export function UserActions({
                   <FieldError
                     id={fieldErrorId(`usr-${user.id}`, "role")}
                     message={fieldErrors.role}
-                    className="mt-1 text-xs text-red-300"
+                    className="mt-1 text-xs font-medium text-rose-600"
                   />
                 </label>
               </div>
 
               <fieldset className="mt-5">
-                <legend className="text-sm font-medium">{tAdmin("branchAccess")}</legend>
+                <legend className="text-xs font-semibold text-[#334155]">
+                  {tAdmin("branchAccess")}
+                </legend>
                 <div className="mt-2 grid gap-2 sm:grid-cols-2">
                   {assignableBranches.map((branch) => (
                     <label
                       key={branch.id}
-                      className="flex min-h-11 items-center gap-2 rounded-lg border border-[var(--edge)] bg-black/15 px-3 text-sm"
+                      className="flex min-h-10 items-center gap-2 rounded-xl border border-[#E2E8F0] bg-[#FAFBFD] px-3 text-xs font-medium text-[#334155]"
                     >
                       <input
                         type="checkbox"
@@ -267,18 +269,18 @@ export function UserActions({
                         onChange={() => clearField("branchIds")}
                       />
                       <span className="truncate">
-                        {branch.name} · <span className="font-mono text-xs">{branch.code}</span>
+                        {branch.name} · <span className="font-mono">{branch.code}</span>
                       </span>
                     </label>
                   ))}
                   {!assignableBranches.length && (
-                    <p className="text-sm text-[var(--muted)]">{tAdmin("noActiveBranches")}</p>
+                    <p className="text-sm text-[#64748B]">{tAdmin("noActiveBranches")}</p>
                   )}
                 </div>
                 <FieldError
                   id={fieldErrorId(`usr-${user.id}`, "branchIds")}
                   message={fieldErrors.branchIds}
-                  className="mt-2 text-xs text-red-300"
+                  className="mt-2 text-xs font-medium text-rose-600"
                 />
               </fieldset>
 
@@ -290,30 +292,34 @@ export function UserActions({
               <FieldError
                 id={fieldErrorId(`usr-${user.id}`, "permissions")}
                 message={fieldErrors.permissions}
-                className="mt-2 text-xs text-red-300"
+                className="mt-2 text-xs font-medium text-rose-600"
               />
 
               {showSummaryError && (
-                <p role="alert" className="mt-4 text-sm text-red-300">
+                <p
+                  role="alert"
+                  className="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700"
+                >
                   {translateValidation(t, formError)}
                 </p>
               )}
             </div>
 
-            <footer className="sticky bottom-0 flex flex-col-reverse gap-3 border-t border-[var(--edge)] bg-[var(--raised)] p-5 sm:flex-row sm:justify-end sm:p-6">
+            <footer className="sticky bottom-0 flex flex-col-reverse gap-2.5 border-t border-[#E2E8F0] bg-[#FAFBFD] px-5 py-4 sm:flex-row sm:justify-end sm:px-6">
               <button
                 type="button"
                 disabled={pending}
                 onClick={() => setEditing(false)}
-                className="min-h-11 rounded-lg border border-[var(--edge)] px-4 text-sm"
+                className="min-h-10 rounded-xl border border-[#D8DEE8] bg-white px-4 text-xs font-semibold text-[#334155] hover:bg-[#F8FAFC]"
               >
                 {tCommon("cancel")}
               </button>
               <button
                 type="submit"
                 disabled={pending}
+                data-keep-light-text
                 aria-busy={pending || undefined}
-                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[var(--accent)] px-5 text-sm font-semibold text-black disabled:cursor-not-allowed disabled:opacity-60"
+                className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-[#9A742E] px-5 text-xs font-semibold text-white transition hover:bg-[#846224] disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {pending && <ButtonSpinner />}
                 <span>{pending ? tCommon("saving") : tCommon("saveChanges")}</span>

@@ -318,20 +318,20 @@ export function BlacklistRowActions({
           aria-modal="true"
           aria-label={tBl("historyEyebrow")}
           onMouseDown={() => setHistoryOpen(false)}
-          className="fixed inset-0 z-[60] grid place-items-end bg-black/75 sm:place-items-center sm:p-4"
+          className="fixed inset-0 z-[60] grid place-items-end bg-[#0B1523]/70 backdrop-blur-[2px] sm:place-items-center sm:p-4"
         >
           <section
             role="document"
             onMouseDown={(event) => event.stopPropagation()}
-            className="max-h-[calc(100dvh-.5rem)] w-full overflow-y-auto rounded-t-2xl border border-[var(--edge)] bg-[var(--raised)] text-start sm:max-h-[90vh] sm:max-w-2xl sm:rounded-2xl"
+            className="max-h-[calc(100dvh-.5rem)] w-full overflow-y-auto rounded-t-2xl border border-[#DDE3EC] bg-white text-start shadow-2xl sm:max-h-[90vh] sm:max-w-2xl sm:rounded-2xl"
           >
-            <header className="sticky top-0 flex items-start justify-between gap-3 border-b border-[var(--edge)] bg-[var(--raised)] p-5 sm:p-6">
+            <header className="sticky top-0 flex items-start justify-between gap-3 border-b border-[#E2E8F0] bg-white px-5 py-4 sm:px-6 sm:py-5">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-[var(--accent)]">
+                <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#8A6420]">
                   {tBl("historyEyebrow")}
                 </p>
-                <h2 className="mt-1 text-xl font-semibold">{entry.customerName}</h2>
-                <p className="mt-1 font-mono text-xs text-[var(--muted)]">
+                <h2 className="mt-0.5 text-lg font-bold text-[#0F172A]">{entry.customerName}</h2>
+                <p className="mt-0.5 font-mono text-xs text-[#64748B]">
                   {entry.customerNumber}
                   {historyData ? ` · ${historyData.customer.mobile}` : ""}
                 </p>
@@ -340,25 +340,23 @@ export function BlacklistRowActions({
                 type="button"
                 aria-label={tCommon("close")}
                 onClick={() => setHistoryOpen(false)}
-                className="min-h-11 px-3 text-lg"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-lg text-[#475569] transition hover:bg-[#F8FAFC] hover:text-[#0F172A]"
               >
                 ×
               </button>
             </header>
 
             <div className="space-y-4 p-5 sm:p-6">
-              {historyLoading && (
-                <p className="text-sm text-[var(--muted)]">{tBl("loadingHistory")}</p>
-              )}
+              {historyLoading && <p className="text-sm text-[#64748B]">{tBl("loadingHistory")}</p>}
               {historyError && (
                 <div className="space-y-3">
-                  <p role="alert" className="text-sm text-red-300">
+                  <p role="alert" className="text-sm text-rose-700">
                     {historyError}
                   </p>
                   <button
                     type="button"
                     onClick={openHistory}
-                    className="min-h-10 rounded-lg border border-[var(--edge)] px-3 text-sm"
+                    className="min-h-10 rounded-xl border border-[#D8DEE8] bg-white px-3 text-sm font-medium text-[#334155]"
                   >
                     {tCommon("retry")}
                   </button>
@@ -366,46 +364,54 @@ export function BlacklistRowActions({
               )}
               {historyData && (
                 <>
-                  <p className="text-sm text-[var(--muted)]">
+                  <p className="text-sm font-medium text-[#64748B]">
                     {tBl("totalHistory", { count: historyData.entries.length })}
                   </p>
                   <div className="space-y-3">
                     {historyData.entries.map((item) => (
                       <article
                         key={item.id}
-                        className="rounded-xl border border-[var(--edge)] bg-[var(--surface)] p-4 text-sm"
+                        className={`rounded-xl border border-s-4 border-[#E2E8F0] bg-[#FAFBFD] p-4 text-sm ${
+                          item.isActive ? "border-s-rose-500" : "border-s-slate-300"
+                        }`}
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <h3 className="break-words font-semibold">{item.reason}</h3>
+                          <h3 className="break-words font-semibold text-[#0F172A]">
+                            {item.reason}
+                          </h3>
                           <span
-                            className={`rounded-full px-2.5 py-0.5 text-xs ${item.isActive ? "bg-red-400/20 text-red-200" : "bg-white/10 text-[var(--muted)]"}`}
+                            className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${
+                              item.isActive
+                                ? "border-rose-200 bg-rose-50 text-rose-700"
+                                : "border-slate-200 bg-slate-100 text-slate-700"
+                            }`}
                           >
                             {item.isActive ? tStatus("ACTIVE") : tStatus("REMOVED")}
                           </span>
                         </div>
-                        <p className="mt-2 break-words text-[var(--ink)]">{item.description}</p>
-                        <dl className="mt-3 grid gap-2 text-xs text-[var(--muted)] sm:grid-cols-2">
+                        <p className="mt-2 break-words text-[#334155]">{item.description}</p>
+                        <dl className="mt-3 grid gap-2 text-xs text-[#64748B] sm:grid-cols-2">
                           <div>
                             <dt>{tBl("effectivePeriodCol")}</dt>
-                            <dd className="text-[var(--ink)]">
+                            <dd className="font-medium text-[#0F172A]">
                               {item.startsAt ?? "—"} – {item.endsAt ?? "—"}
                             </dd>
                           </div>
                           <div>
                             <dt>{tBl("recordedBy")}</dt>
-                            <dd className="text-[var(--ink)]">
+                            <dd className="font-medium text-[#0F172A]">
                               {item.recordedBy ?? tCommon("system")}
                             </dd>
                           </div>
                           <div>
                             <dt>{tBl("createdOman")}</dt>
-                            <dd className="text-[var(--ink)]">
+                            <dd className="font-medium text-[#0F172A]">
                               {formatOmanDateTime(item.createdAt)}
                             </dd>
                           </div>
                           <div>
                             <dt>{tBl("removedOman")}</dt>
-                            <dd className="text-[var(--ink)]">
+                            <dd className="font-medium text-[#0F172A]">
                               {item.deactivatedAt ? formatOmanDateTime(item.deactivatedAt) : "—"}
                             </dd>
                           </div>

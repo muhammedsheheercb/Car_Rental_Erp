@@ -142,7 +142,8 @@ export function BlacklistPicker() {
           reset();
           setOpen(true);
         }}
-        className="min-h-11 rounded-lg bg-[var(--accent)] px-4 text-sm font-semibold text-black"
+        data-keep-light-text
+        className="min-h-11 rounded-xl bg-[#9A742E] px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-[#846224]"
       >
         {tBl("addBlacklistCustomer")}
       </button>

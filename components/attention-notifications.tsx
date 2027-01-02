@@ -225,7 +225,7 @@ export function AttentionNotifications({
           {totalAlerts > 0 && (
             <span
               aria-hidden="true"
-              className="absolute -end-1 -top-1 inline-flex min-w-[18px] items-center justify-center rounded-full bg-red-600 px-1 py-[1px] font-mono text-[10px] font-bold leading-none text-white ring-2 ring-[#0F1C2E]"
+              className="absolute -end-1 -top-1 inline-flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-red-600 px-1 font-mono text-[9.5px] font-bold leading-none text-white ring-2 ring-[#0F1C2E]"
             >
               {totalAlerts > 99 ? "99+" : totalAlerts}
             </span>

@@ -4,6 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useState, useTransition } from "react";
 import { CalendarInput } from "@/components/calendar-input";
+import { Search } from "@/components/erp-icons";
 import { InlineLoadingBar } from "@/components/loading-ui";
 import { formatOmanDateTime } from "@/features/rentals/booking-calculations";
 import {
@@ -116,11 +117,11 @@ export function ReportsControls({
     });
   };
 
-  const selectReport = (slug: ReportSlug) => {
-    if (slug === definition.slug) return;
+  const selectReport = (nextSlug: ReportSlug) => {
+    if (nextSlug === definition.slug) return;
     // Preserve shared branch and Oman date bounds; reset report-specific status/mode/search.
     navigate({
-      report: slug,
+      report: nextSlug,
       branchId,
       from,
       to,
@@ -198,20 +199,20 @@ export function ReportsControls({
     <div className="space-y-4 print:hidden" aria-busy={pending}>
       <InlineLoadingBar pending={pending} />
       {/* 12-Report Selector */}
-      <section className="rounded-2xl border border-[var(--edge)] bg-[var(--surface)] p-4">
+      <section className="rounded-2xl border border-[var(--edge)] bg-white p-4 shadow-[0_6px_24px_rgba(15,23,42,0.04)]">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-[var(--muted)]">
+            <h2 className="text-xs font-bold uppercase tracking-[0.12em] text-[#64748B]">
               {tReports("selectReportHeading")}
             </h2>
           </div>
-          <label className="flex min-w-0 items-center gap-2 text-xs text-[var(--muted)]">
+          <label className="flex min-w-0 items-center gap-2 text-xs font-medium text-[#64748B]">
             <span className="shrink-0">{tReports("jumpTo")}</span>
             <select
               aria-label={tReports("selectReportHeading")}
               value={definition.slug}
               onChange={(e) => selectReport(e.target.value as ReportSlug)}
-              className="min-h-10 w-full min-w-0 rounded-lg border border-[var(--edge)] bg-[var(--raised)] px-3 text-sm text-[var(--ink)]"
+              className="min-h-10 w-full min-w-0 rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A] focus:border-[#9A742E] focus:outline-none focus:ring-2 focus:ring-[#9A742E]/15"
             >
               {REPORT_LIST.map((r) => (
                 <option key={r.slug} value={r.slug}>
@@ -230,11 +231,12 @@ export function ReportsControls({
                 key={item.slug}
                 type="button"
                 aria-pressed={active}
+                data-keep-light-text={active ? "" : undefined}
                 onClick={() => selectReport(item.slug)}
-                className={`min-h-11 rounded-xl border px-3 py-2 text-start text-xs transition-colors ${
+                className={`min-h-10 rounded-xl border px-3 py-2 text-start text-xs transition-colors ${
                   active
-                    ? "border-[var(--accent)] bg-[var(--accent)]/15 font-semibold text-[var(--accent)]"
-                    : "border-[var(--edge)] bg-[var(--raised)] text-[var(--muted)] hover:border-white/30 hover:text-white"
+                    ? "border-[#0F1C2E] bg-[#0F1C2E] font-semibold text-white shadow-sm"
+                    : "border-[#E2E8F0] bg-[#FAFBFD] font-medium text-[#334155] hover:border-[#9A742E]/45 hover:bg-[#FDF9F0] hover:text-[#0F172A]"
                 }`}
               >
                 {translateSafe(tReports, `catalog.${item.slug}.shortTitle`, item.shortTitle)}
@@ -247,32 +249,38 @@ export function ReportsControls({
       {/* Filter Bar */}
       <form
         onSubmit={apply}
-        className="space-y-4 rounded-2xl border border-[var(--edge)] bg-[var(--surface)] p-4 sm:p-5"
+        className="space-y-4 rounded-2xl border border-[var(--edge)] bg-white p-4 shadow-[0_6px_24px_rgba(15,23,42,0.04)] sm:p-5"
       >
         <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
-          <label className="grid min-w-0 gap-1 text-sm">
+          <label className="grid min-w-0 gap-1.5 text-xs font-medium text-[#475569]">
             <span>{tCommon("search")}</span>
-            <input
-              type="search"
-              name="q"
-              maxLength={120}
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder={searchPlaceholder}
-              aria-label={tCommon("search")}
-              className="min-h-11 min-w-0 w-full border border-[var(--edge)] bg-[var(--raised)] px-3 text-sm text-[var(--ink)]"
-            />
+            <div className="relative">
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94A3B8]"
+              />
+              <input
+                type="search"
+                name="q"
+                maxLength={120}
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder={searchPlaceholder}
+                aria-label={tCommon("search")}
+                className="min-h-11 min-w-0 w-full rounded-xl border border-[#CBD5E1] bg-white ps-9 pe-3 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#9A742E] focus:outline-none focus:ring-2 focus:ring-[#9A742E]/15"
+              />
+            </div>
           </label>
 
           {definition.supportsBranch && (
-            <label className="grid min-w-0 gap-1 text-sm">
+            <label className="grid min-w-0 gap-1.5 text-xs font-medium text-[#475569]">
               <span>{tCommon("branch")}</span>
               <select
                 name="branchId"
                 aria-label={tCommon("branch")}
                 value={branchId}
                 onChange={(e) => setBranchId(e.target.value)}
-                className="min-h-11 min-w-0 w-full border border-[var(--edge)] bg-[var(--raised)] px-3 text-sm text-[var(--ink)]"
+                className="min-h-11 min-w-0 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A] focus:border-[#9A742E] focus:outline-none focus:ring-2 focus:ring-[#9A742E]/15"
               >
                 <option value="">{tCommon("allPermittedBranches")}</option>
                 {branches.map((branch) => (
@@ -285,14 +293,14 @@ export function ReportsControls({
           )}
 
           {definition.supportsStatus && (
-            <label className="grid min-w-0 gap-1 text-sm">
+            <label className="grid min-w-0 gap-1.5 text-xs font-medium text-[#475569]">
               <span>{statusLabel}</span>
               <select
                 name="status"
                 aria-label={statusLabel}
                 value={status}
                 onChange={(e) => setStatus(e.target.value)}
-                className="min-h-11 min-w-0 w-full border border-[var(--edge)] bg-[var(--raised)] px-3 text-sm text-[var(--ink)]"
+                className="min-h-11 min-w-0 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A] focus:border-[#9A742E] focus:outline-none focus:ring-2 focus:ring-[#9A742E]/15"
               >
                 <option value="ALL">{tCommon("all")}</option>
                 {definition.statusOptions.map((opt) => (
@@ -305,14 +313,14 @@ export function ReportsControls({
           )}
 
           {definition.supportsPaymentMode && (
-            <label className="grid min-w-0 gap-1 text-sm">
+            <label className="grid min-w-0 gap-1.5 text-xs font-medium text-[#475569]">
               <span>{tCommon("paymentMode")}</span>
               <select
                 name="paymentMode"
                 aria-label={tCommon("paymentMode")}
                 value={paymentMode}
                 onChange={(e) => setPaymentMode(e.target.value as PaymentModeFilter)}
-                className="min-h-11 min-w-0 w-full border border-[var(--edge)] bg-[var(--raised)] px-3 text-sm text-[var(--ink)]"
+                className="min-h-11 min-w-0 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A] focus:border-[#9A742E] focus:outline-none focus:ring-2 focus:ring-[#9A742E]/15"
               >
                 <option value="ALL">{tCommon("allPaymentModes")}</option>
                 {PAYMENT_MODES.map((mode) => (
@@ -326,7 +334,7 @@ export function ReportsControls({
         </div>
 
         <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] lg:items-end">
-          <div className="grid min-w-0 gap-1 text-sm">
+          <div className="grid min-w-0 gap-1.5 text-xs font-medium text-[#475569]">
             <label htmlFor="reportFrom">
               {tReports("fromDateWithLabel", { label: dateRangeLabel })}
             </label>
@@ -339,12 +347,12 @@ export function ReportsControls({
                 setFrom(nextFrom);
                 if (nextFrom && to && nextFrom > to) setTo("");
               }}
-              className="min-h-11 min-w-0 w-full border border-[var(--edge)] bg-[var(--raised)] px-3"
+              className="min-h-11 min-w-0 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A]"
               wrapperClassName="w-full"
             />
           </div>
 
-          <div className="grid min-w-0 gap-1 text-sm">
+          <div className="grid min-w-0 gap-1.5 text-xs font-medium text-[#475569]">
             <label htmlFor="reportTo">
               {tReports("toDateWithLabel", { label: dateRangeLabel })}
             </label>
@@ -355,7 +363,7 @@ export function ReportsControls({
               min={from || undefined}
               value={to}
               onChange={setTo}
-              className="min-h-11 min-w-0 w-full border border-[var(--edge)] bg-[var(--raised)] px-3"
+              className="min-h-11 min-w-0 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A]"
               wrapperClassName="w-full"
             />
           </div>
@@ -364,7 +372,8 @@ export function ReportsControls({
             <button
               type="submit"
               disabled={pending}
-              className="min-h-11 flex-1 rounded-lg bg-[var(--accent)] px-5 text-sm font-semibold text-black disabled:opacity-60 sm:flex-none"
+              data-keep-light-text
+              className="min-h-11 flex-1 rounded-xl bg-[#9A742E] px-5 text-sm font-semibold text-white transition hover:bg-[#846224] disabled:opacity-60 sm:flex-none"
             >
               {pending ? tCommon("loading") : tCommon("applyFilters")}
             </button>
@@ -373,7 +382,7 @@ export function ReportsControls({
                 type="button"
                 onClick={clearFilters}
                 disabled={pending}
-                className="min-h-11 rounded-lg border border-[var(--edge)] px-4 text-sm text-[var(--muted)] hover:text-white"
+                className="min-h-11 rounded-xl border border-[#D8DEE8] bg-white px-4 text-sm font-medium text-[#475569] transition hover:border-[#94A3B8] hover:bg-[#F8FAFC]"
               >
                 {tCommon("clear")}
               </button>
@@ -382,25 +391,25 @@ export function ReportsControls({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 border-t border-[var(--edge)] pt-3 text-xs">
-          <span className="text-[var(--muted)]">{tCommon("quickRange")}</span>
+          <span className="font-medium text-[#64748B]">{tCommon("quickRange")}</span>
           <button
             type="button"
             onClick={() => applyPreset("today")}
-            className="min-h-9 rounded-lg border border-[var(--edge)] px-3 text-[var(--muted)] hover:border-[var(--accent)] hover:text-white"
+            className="min-h-8 rounded-full border border-[#E2E8F0] bg-[#FAFBFD] px-3 font-medium text-[#475569] transition hover:border-[#9A742E]/50 hover:bg-[#FDF9F0] hover:text-[#7A5922]"
           >
             {tCommon("today")}
           </button>
           <button
             type="button"
             onClick={() => applyPreset("7d")}
-            className="min-h-9 rounded-lg border border-[var(--edge)] px-3 text-[var(--muted)] hover:border-[var(--accent)] hover:text-white"
+            className="min-h-8 rounded-full border border-[#E2E8F0] bg-[#FAFBFD] px-3 font-medium text-[#475569] transition hover:border-[#9A742E]/50 hover:bg-[#FDF9F0] hover:text-[#7A5922]"
           >
             {tCommon("last7Days")}
           </button>
           <button
             type="button"
             onClick={() => applyPreset("month")}
-            className="min-h-9 rounded-lg border border-[var(--edge)] px-3 text-[var(--muted)] hover:border-[var(--accent)] hover:text-white"
+            className="min-h-8 rounded-full border border-[#E2E8F0] bg-[#FAFBFD] px-3 font-medium text-[#475569] transition hover:border-[#9A742E]/50 hover:bg-[#FDF9F0] hover:text-[#7A5922]"
           >
             {tCommon("thisMonth")}
           </button>
@@ -408,7 +417,7 @@ export function ReportsControls({
             <button
               type="button"
               onClick={() => applyPreset("all")}
-              className="min-h-9 rounded-lg border border-[var(--edge)] px-3 text-[var(--muted)] hover:border-[var(--accent)] hover:text-white"
+              className="min-h-8 rounded-full border border-[#E2E8F0] bg-white px-3 font-medium text-[#64748B] transition hover:border-[#94A3B8] hover:text-[#0F172A]"
             >
               {tCommon("allDates")}
             </button>
