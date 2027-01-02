@@ -1,4 +1,5 @@
 "use client";
+
 import { useTranslations } from "next-intl";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { transferAction } from "@/app/[locale]/(protected)/transfers/actions";
@@ -81,7 +82,13 @@ export function TransferForm({
     | undefined;
   let calcError = "";
   type CalcErrorField =
-    "endingKm" | "newStartingKm" | "damage" | "washing" | "petrol" | "received" | null;
+    | "endingKm"
+    | "newStartingKm"
+    | "damage"
+    | "washing"
+    | "petrol"
+    | "received"
+    | null;
   let calcErrorField: CalcErrorField = null as CalcErrorField;
   try {
     const parsedEndingKm = parseStrictIntegerValue(endingKm, rental.startingKm, MAX_BAISA);
@@ -183,6 +190,9 @@ export function TransferForm({
   const summaryError =
     calcError || (Object.values(fieldErrors).includes(formError) ? "" : formError);
 
+  const inputClass =
+    "mt-1.5 min-h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A] focus:border-[#9A742E] focus:outline-none focus:ring-2 focus:ring-[#9A742E]/15";
+
   return (
     <form
       ref={formRef}
@@ -200,223 +210,329 @@ export function TransferForm({
         }
         confirmedRef.current = false;
       }}
-      className="grid gap-4 rounded-xl border border-[var(--edge)] p-4"
+      className="overflow-hidden rounded-2xl border border-[var(--edge)] bg-white shadow-[0_6px_24px_rgba(15,23,42,0.04)]"
     >
+      <div className="flex items-center justify-between gap-3 border-b border-[var(--edge)] bg-[#FAFBFD] px-5 py-4">
+        <div>
+          <p className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-[#9A7B4F]">
+            {tTransfers("title")}
+          </p>
+          <h2 className="mt-0.5 text-base font-semibold text-[#0F172A] sm:text-lg">
+            {tTransfers("newTransferVehicle")}
+          </h2>
+        </div>
+        <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#E5D3AD] bg-[#FDF9F0] font-mono text-xs font-bold text-[#8A6420]">
+          ⇄
+        </span>
+      </div>
+
       <input type="hidden" name="rentalId" value={rental.id} />
       <input type="hidden" name="requestId" value={requestId} />
-      <div>
-        <SearchableCombobox
-          label={tTransfers("newTransferVehicle")}
-          required
-          options={options}
-          value={vehicleId}
-          onChange={(id) => {
-            setVehicleId(id);
-            const next = options.find((o) => o.id === id);
-            setNewStartingKm(next ? String(next.startingKm) : "");
-            clearField("newVehicleId");
-            clearField("newStartingKm");
-          }}
-        />
-        <FieldError
-          id={fieldErrorId("transfer", "newVehicleId")}
-          message={fieldErrors.newVehicleId}
-        />
-      </div>
       <input type="hidden" name="newVehicleId" value={vehicleId} />
-      {selected && (
-        <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {Object.entries(selected.details).map(([k, v]) => (
-            <div key={k}>
-              <dt className="text-sm text-[var(--muted)]">{translateFieldLabel(tFields, k)}</dt>
-              <dd>{v ?? "—"}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <label>
-          {tTransfers("transferDateTime")}
-          <input
-            name="transferredAt"
-            type="datetime-local"
-            value={transferredAtValue}
-            onChange={(e) => {
-              setTransferredAtValue(e.target.value);
-              clearField("transferredAt");
-            }}
-            max={transferredAt}
+
+      <div className="space-y-5 p-5">
+        {/* Step 1: Replacement Vehicle Selection */}
+        <div className="space-y-3 rounded-xl border border-[#EEF2F6] bg-[#FAFBFD] p-4">
+          <div className="flex items-center gap-2">
+            <span
+              data-keep-light-text
+              className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#0F1C2E] text-[10px] font-bold text-white"
+            >
+              1
+            </span>
+            <p className="text-xs font-semibold uppercase tracking-wide text-[#334155]">
+              {tTransfers("newTransferVehicle")}
+            </p>
+          </div>
+          <SearchableCombobox
+            label={tTransfers("newTransferVehicle")}
             required
-            aria-invalid={Boolean(fieldErrors.transferredAt)}
-            aria-describedby={
-              fieldErrors.transferredAt ? fieldErrorId("transfer", "transferredAt") : undefined
-            }
-            className="input mt-1"
+            options={options}
+            value={vehicleId}
+            onChange={(id) => {
+              setVehicleId(id);
+              const next = options.find((o) => o.id === id);
+              setNewStartingKm(next ? String(next.startingKm) : "");
+              clearField("newVehicleId");
+              clearField("newStartingKm");
+            }}
           />
           <FieldError
-            id={fieldErrorId("transfer", "transferredAt")}
-            message={fieldErrors.transferredAt}
+            id={fieldErrorId("transfer", "newVehicleId")}
+            message={fieldErrors.newVehicleId}
+            className="text-xs font-medium text-rose-600"
           />
-        </label>
-        <label>
-          {tTransfers("currentEndingKm")}
-          <input
-            name="endingKm"
-            inputMode="numeric"
-            pattern="[0-9]+"
-            maxLength={10}
-            value={endingKm}
-            onChange={(e) => {
-              setEndingKm(e.target.value);
-              clearField("endingKm");
-            }}
-            aria-invalid={Boolean(fieldErrors.endingKm) || calcErrorField === "endingKm"}
-            aria-describedby={
-              fieldErrors.endingKm ? fieldErrorId("transfer", "endingKm") : undefined
-            }
-            required
-            className="input mt-1"
-          />
-          <FieldError id={fieldErrorId("transfer", "endingKm")} message={fieldErrors.endingKm} />
-        </label>
-        {selected && (
-          <label>
-            {tTransfers("newStartingKm")}
-            <input
-              name="newStartingKm"
-              inputMode="numeric"
-              pattern="[0-9]+"
-              maxLength={10}
-              value={newStartingKm}
-              onChange={(e) => {
-                setNewStartingKm(e.target.value);
-                clearField("newStartingKm");
-              }}
-              aria-invalid={
-                Boolean(fieldErrors.newStartingKm) || calcErrorField === "newStartingKm"
-              }
-              aria-describedby={
-                fieldErrors.newStartingKm ? fieldErrorId("transfer", "newStartingKm") : undefined
-              }
-              required
-              className="input mt-1"
-            />
-            <FieldError
-              id={fieldErrorId("transfer", "newStartingKm")}
-              message={fieldErrors.newStartingKm}
-            />
-          </label>
+
+          {selected && (
+            <dl className="grid grid-cols-2 gap-2.5 border-t border-[#E2E8F0] pt-3 text-xs sm:grid-cols-3 lg:grid-cols-4">
+              {Object.entries(selected.details).map(([k, v]) => (
+                <div key={k} className="rounded-lg border border-[#E2E8F0] bg-white px-3 py-2">
+                  <dt className="text-[10px] font-semibold uppercase tracking-wide text-[#64748B]">
+                    {translateFieldLabel(tFields, k)}
+                  </dt>
+                  <dd className="mt-0.5 truncate font-semibold text-[#0F172A]">{v ?? "—"}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </div>
+
+        {/* Step 2: Schedule & Odometer */}
+        <div className="space-y-3 rounded-xl border border-[#EEF2F6] bg-[#FAFBFD] p-4">
+          <div className="flex items-center gap-2">
+            <span
+              data-keep-light-text
+              className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#0F1C2E] text-[10px] font-bold text-white"
+            >
+              2
+            </span>
+            <p className="text-xs font-semibold uppercase tracking-wide text-[#334155]">
+              {tTransfers("transferDateTime")} & {tTransfers("kmCol")}
+            </p>
+          </div>
+          <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+            <label className="block text-xs font-medium text-[#334155]">
+              {tTransfers("transferDateTime")}
+              <input
+                name="transferredAt"
+                type="datetime-local"
+                value={transferredAtValue}
+                onChange={(e) => {
+                  setTransferredAtValue(e.target.value);
+                  clearField("transferredAt");
+                }}
+                max={transferredAt}
+                required
+                aria-invalid={Boolean(fieldErrors.transferredAt)}
+                aria-describedby={
+                  fieldErrors.transferredAt ? fieldErrorId("transfer", "transferredAt") : undefined
+                }
+                className={inputClass}
+              />
+              <FieldError
+                id={fieldErrorId("transfer", "transferredAt")}
+                message={fieldErrors.transferredAt}
+                className="mt-1 text-xs font-medium text-rose-600"
+              />
+            </label>
+            <label className="block text-xs font-medium text-[#334155]">
+              {tTransfers("currentEndingKm")}
+              <input
+                name="endingKm"
+                inputMode="numeric"
+                pattern="[0-9]+"
+                maxLength={10}
+                value={endingKm}
+                onChange={(e) => {
+                  setEndingKm(e.target.value);
+                  clearField("endingKm");
+                }}
+                aria-invalid={Boolean(fieldErrors.endingKm) || calcErrorField === "endingKm"}
+                aria-describedby={
+                  fieldErrors.endingKm ? fieldErrorId("transfer", "endingKm") : undefined
+                }
+                required
+                className={`${inputClass} font-mono`}
+              />
+              <FieldError
+                id={fieldErrorId("transfer", "endingKm")}
+                message={fieldErrors.endingKm}
+                className="mt-1 text-xs font-medium text-rose-600"
+              />
+            </label>
+            {selected && (
+              <label className="block text-xs font-medium text-[#334155]">
+                {tTransfers("newStartingKm")}
+                <input
+                  name="newStartingKm"
+                  inputMode="numeric"
+                  pattern="[0-9]+"
+                  maxLength={10}
+                  value={newStartingKm}
+                  onChange={(e) => {
+                    setNewStartingKm(e.target.value);
+                    clearField("newStartingKm");
+                  }}
+                  aria-invalid={
+                    Boolean(fieldErrors.newStartingKm) || calcErrorField === "newStartingKm"
+                  }
+                  aria-describedby={
+                    fieldErrors.newStartingKm
+                      ? fieldErrorId("transfer", "newStartingKm")
+                      : undefined
+                  }
+                  required
+                  className={`${inputClass} font-mono`}
+                />
+                <FieldError
+                  id={fieldErrorId("transfer", "newStartingKm")}
+                  message={fieldErrors.newStartingKm}
+                  className="mt-1 text-xs font-medium text-rose-600"
+                />
+              </label>
+            )}
+          </div>
+        </div>
+
+        {/* Step 3: Charges & Settlement */}
+        <div className="space-y-3 rounded-xl border border-[#EEF2F6] bg-[#FAFBFD] p-4">
+          <div className="flex items-center gap-2">
+            <span
+              data-keep-light-text
+              className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#0F1C2E] text-[10px] font-bold text-white"
+            >
+              3
+            </span>
+            <p className="text-xs font-semibold uppercase tracking-wide text-[#334155]">
+              {tTransfers("chargesCol")} & {tCommon("paymentMode")}
+            </p>
+          </div>
+          <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-5">
+            {(["damage", "washing", "petrol", "received"] as const).map((k) => (
+              <label key={k} className="block text-xs font-medium text-[#334155]">
+                {chargeLabels[k]}
+                <input
+                  name={k}
+                  inputMode="decimal"
+                  pattern="^\d+(\.\d{1,3})?$"
+                  maxLength={14}
+                  value={charges[k]}
+                  onChange={(e) => {
+                    setCharges({ ...charges, [k]: e.target.value });
+                    clearField(k);
+                  }}
+                  aria-invalid={Boolean(fieldErrors[k]) || calcErrorField === k}
+                  aria-describedby={fieldErrors[k] ? fieldErrorId("transfer", k) : undefined}
+                  required
+                  className={`${inputClass} font-mono`}
+                />
+                <FieldError
+                  id={fieldErrorId("transfer", k)}
+                  message={fieldErrors[k]}
+                  className="mt-1 text-xs font-medium text-rose-600"
+                />
+              </label>
+            ))}
+            <label className="block text-xs font-medium text-[#334155]">
+              {tCommon("paymentMode")}
+              <select
+                name="method"
+                value={method}
+                onChange={(e) => {
+                  setMethod(e.target.value as "CASH" | "CARD" | "BANK_TRANSFER");
+                  clearField("method");
+                }}
+                className={inputClass}
+              >
+                <option value="CASH">{tStatus("CASH")}</option>
+                <option value="CARD">{tStatus("CARD")}</option>
+                <option value="BANK_TRANSFER">{tStatus("BANK_TRANSFER")}</option>
+              </select>
+            </label>
+          </div>
+        </div>
+
+        {/* Live Calculation Summary */}
+        {preview && (
+          <dl className="grid grid-cols-2 gap-2.5 rounded-xl border border-[#E5D3AD] bg-[#FDF9F0] p-4 sm:grid-cols-4 lg:grid-cols-7">
+            {Object.entries({
+              "Total KM": preview.totalKm,
+              "Extra KM": preview.extraKm,
+              "Extra KM Charge (OMR)": omrInput(preview.extraBaisa),
+              "KM Maximum To Transfer": preview.remainingMaximumKm,
+              "Free KM Transfer": preview.remainingFreeKm,
+              "Balance To Transfer (OMR)": omrInput(preview.balanceToTransfer),
+              "New Balance (OMR)": omrInput(preview.newBalance),
+            }).map(([k, v]) => (
+              <div
+                key={k}
+                className={`rounded-lg px-2.5 py-2 ${
+                  k === "New Balance (OMR)"
+                    ? "border border-[#D8B467] bg-white shadow-sm"
+                    : "bg-white/70"
+                }`}
+              >
+                <dt className="text-[10px] font-semibold uppercase tracking-wide text-[#7A5922]">
+                  {translateFieldLabel(tFields, k)}
+                </dt>
+                <dd className="mt-0.5 font-mono text-sm font-bold tabular-nums text-[#0F172A]">
+                  {v}
+                </dd>
+              </div>
+            ))}
+          </dl>
         )}
-        {(["damage", "washing", "petrol", "received"] as const).map((k) => (
-          <label key={k}>
-            {chargeLabels[k]}
-            <input
-              name={k}
-              inputMode="decimal"
-              pattern="^\d+(\.\d{1,3})?$"
-              maxLength={14}
-              value={charges[k]}
-              onChange={(e) => {
-                setCharges({ ...charges, [k]: e.target.value });
-                clearField(k);
-              }}
-              aria-invalid={Boolean(fieldErrors[k]) || calcErrorField === k}
-              aria-describedby={fieldErrors[k] ? fieldErrorId("transfer", k) : undefined}
-              required
-              className="input mt-1"
-            />
-            <FieldError id={fieldErrorId("transfer", k)} message={fieldErrors[k]} />
-          </label>
-        ))}
-        <label>
-          {tCommon("paymentMode")}
-          <select
-            name="method"
-            value={method}
+
+        {/* Remarks */}
+        <label className="block text-xs font-medium text-[#334155]">
+          {tCommon("remarks")} *
+          <textarea
+            name="remarks"
+            required
+            rows={3}
+            maxLength={1000}
+            value={remarks}
             onChange={(e) => {
-              setMethod(e.target.value as "CASH" | "CARD" | "BANK_TRANSFER");
-              clearField("method");
+              setRemarks(e.target.value);
+              clearField("remarks");
             }}
-            className="input mt-1"
-          >
-            <option value="CASH">{tStatus("CASH")}</option>
-            <option value="CARD">{tStatus("CARD")}</option>
-            <option value="BANK_TRANSFER">{tStatus("BANK_TRANSFER")}</option>
-          </select>
+            aria-invalid={Boolean(fieldErrors.remarks)}
+            aria-describedby={fieldErrors.remarks ? fieldErrorId("transfer", "remarks") : undefined}
+            className={`${inputClass} min-h-20 p-3`}
+          />
+          <FieldError
+            id={fieldErrorId("transfer", "remarks")}
+            message={fieldErrors.remarks}
+            className="mt-1 text-xs font-medium text-rose-600"
+          />
         </label>
-      </div>
-      {preview && (
-        <dl className="grid gap-2 sm:grid-cols-2">
-          {Object.entries({
-            "Total KM": preview.totalKm,
-            "Extra KM": preview.extraKm,
-            "Extra KM Charge (OMR)": omrInput(preview.extraBaisa),
-            "KM Maximum To Transfer": preview.remainingMaximumKm,
-            "Free KM Transfer": preview.remainingFreeKm,
-            "Balance To Transfer (OMR)": omrInput(preview.balanceToTransfer),
-            "New Balance (OMR)": omrInput(preview.newBalance),
-          }).map(([k, v]) => (
-            <div key={k}>
-              {translateFieldLabel(tFields, k)}: <strong>{v}</strong>
-            </div>
-          ))}
-        </dl>
-      )}
-      <label>
-        {tCommon("remarks")}
-        <textarea
-          name="remarks"
-          required
-          maxLength={1000}
-          value={remarks}
-          onChange={(e) => {
-            setRemarks(e.target.value);
-            clearField("remarks");
-          }}
-          aria-invalid={Boolean(fieldErrors.remarks)}
-          aria-describedby={fieldErrors.remarks ? fieldErrorId("transfer", "remarks") : undefined}
-          className="input mt-1"
-        />
-        <FieldError id={fieldErrorId("transfer", "remarks")} message={fieldErrors.remarks} />
-      </label>
-      {summaryError && (
-        <p role="alert" className="text-red-400">
-          {translateValidation(tRoot, summaryError)}
-        </p>
-      )}
-      {!calcError && !formError && state.message && (
-        <p
-          role="status"
-          className="rounded-lg border border-emerald-500/30 bg-emerald-500/15 px-3.5 py-2.5 text-sm font-medium text-emerald-300"
-        >
-          {translateValidation(tRoot, state.message)}
-        </p>
-      )}
-      <ConfirmDialog
-        title={tTransfers("confirmTitle")}
-        description={tTransfers("confirmDesc")}
-        confirmLabel={tTransfers("submit")}
-        pending={pending}
-        processingLabel={tTransfers("transferring")}
-        onConfirm={() => {
-          confirmedRef.current = true;
-          formRef.current?.requestSubmit();
-        }}
-        trigger={
-          <button
-            type="button"
-            className="btn"
-            disabled={pending || !selected || !!calcError}
-            onClick={(event) => {
-              if (!runValidation()) {
-                event.preventDefault();
-              }
-            }}
+
+        {summaryError && (
+          <p
+            role="alert"
+            className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm font-medium text-rose-700"
           >
-            {pending ? tTransfers("transferring") : tTransfers("submit")}
-          </button>
-        }
-      />
+            {translateValidation(tRoot, summaryError)}
+          </p>
+        )}
+        {!calcError && !formError && state.message && (
+          <p
+            role="status"
+            className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm font-medium text-emerald-800"
+          >
+            {translateValidation(tRoot, state.message)}
+          </p>
+        )}
+      </div>
+
+      <div className="flex justify-end border-t border-[var(--edge)] bg-[#FAFBFD] px-5 py-4">
+        <ConfirmDialog
+          title={tTransfers("confirmTitle")}
+          description={tTransfers("confirmDesc")}
+          confirmLabel={tTransfers("submit")}
+          pending={pending}
+          processingLabel={tTransfers("transferring")}
+          onConfirm={() => {
+            confirmedRef.current = true;
+            formRef.current?.requestSubmit();
+          }}
+          trigger={
+            <button
+              type="button"
+              data-keep-light-text
+              className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-[#9A742E] px-6 text-sm font-semibold text-white shadow-[0_3px_10px_rgba(154,116,46,0.28)] transition hover:bg-[#846224] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+              disabled={pending || !selected || !!calcError}
+              onClick={(event) => {
+                if (!runValidation()) {
+                  event.preventDefault();
+                }
+              }}
+            >
+              {pending ? tTransfers("transferring") : tTransfers("submit")}
+            </button>
+          }
+        />
+      </div>
     </form>
   );
 }

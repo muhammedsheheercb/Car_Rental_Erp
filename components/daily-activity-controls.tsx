@@ -3,6 +3,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useState, useTransition } from "react";
+import { Search } from "@/components/erp-icons";
 import { InlineLoadingBar } from "@/components/loading-ui";
 import { OmanDateTimePicker } from "@/components/oman-datetime-picker";
 import {
@@ -151,35 +152,41 @@ export function DailyActivityControls({
       initialFilters.activityType !== "ALL",
   );
 
+  const fieldClass =
+    "min-h-10 min-w-0 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A] focus:border-[#9A742E] focus:outline-none focus:ring-2 focus:ring-[#9A742E]/15";
+
   return (
     <form
       onSubmit={apply}
       aria-busy={pending}
-      className="space-y-4 rounded-2xl border border-[var(--edge)] bg-[var(--surface)] p-4 sm:p-5"
+      className="space-y-4 rounded-2xl border border-[var(--edge)] bg-white p-4 shadow-[0_6px_24px_rgba(15,23,42,0.04)] sm:p-5"
     >
       <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
-        <label className="grid min-w-0 gap-1 text-sm">
+        <label className="grid min-w-0 gap-1.5 text-xs font-medium text-[#475569]">
           <span>{tActivity("keywordSearch")}</span>
-          <input
-            type="search"
-            name="q"
-            maxLength={120}
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder={tActivity("searchPlaceholder")}
-            aria-label={tActivity("keywordSearch")}
-            className="min-h-11 min-w-0 w-full border border-[var(--edge)] bg-[var(--raised)] px-3 text-sm text-[var(--ink)]"
-          />
+          <div className="relative">
+            <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94A3B8]" />
+            <input
+              type="search"
+              name="q"
+              maxLength={120}
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder={tActivity("searchPlaceholder")}
+              aria-label={tActivity("keywordSearch")}
+              className={`${fieldClass} ps-9 placeholder:text-[#94A3B8]`}
+            />
+          </div>
         </label>
 
-        <label className="grid min-w-0 gap-1 text-sm">
+        <label className="grid min-w-0 gap-1.5 text-xs font-medium text-[#475569]">
           <span>{tCommon("branch")}</span>
           <select
             name="branchId"
             aria-label={tCommon("branch")}
             value={branchId}
             onChange={(e) => setBranchId(e.target.value)}
-            className="min-h-11 min-w-0 w-full border border-[var(--edge)] bg-[var(--raised)] px-3 text-sm text-[var(--ink)]"
+            className={fieldClass}
           >
             <option value="">
               {scopeMode === "ALL" ? tCommon("allBranches") : tCommon("allPermittedBranches")}
@@ -192,7 +199,7 @@ export function DailyActivityControls({
           </select>
         </label>
 
-        <div className="grid min-w-0 gap-1 text-sm">
+        <div className="grid min-w-0 gap-1.5 text-xs font-medium text-[#475569]">
           <label htmlFor="activityUser">{tCommon("user")}</label>
           {scopeMode === "SELF" ? (
             <select
@@ -201,7 +208,7 @@ export function DailyActivityControls({
               aria-label={tCommon("user")}
               value={users[0]?.id ?? ""}
               disabled
-              className="min-h-11 min-w-0 w-full border border-[var(--edge)] bg-[var(--raised)] px-3 text-sm text-[var(--muted)] opacity-80"
+              className="min-h-10 min-w-0 w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-sm text-[#64748B]"
             >
               <option value={users[0]?.id ?? ""}>
                 {users[0]
@@ -216,7 +223,7 @@ export function DailyActivityControls({
               aria-label={tCommon("user")}
               value={userId}
               onChange={(e) => setUserId(e.target.value)}
-              className="min-h-11 min-w-0 w-full border border-[var(--edge)] bg-[var(--raised)] px-3 text-sm text-[var(--ink)]"
+              className={fieldClass}
             >
               <option value="">
                 {scopeMode === "ALL" ? tCommon("allUsers") : tCommon("allPermittedUsers")}
@@ -230,14 +237,14 @@ export function DailyActivityControls({
           )}
         </div>
 
-        <label className="grid min-w-0 gap-1 text-sm">
+        <label className="grid min-w-0 gap-1.5 text-xs font-medium text-[#475569]">
           <span>{tActivity("activityType")}</span>
           <select
             name="activityType"
             aria-label={tActivity("activityType")}
             value={activityType}
             onChange={(e) => setActivityType(e.target.value)}
-            className="min-h-11 min-w-0 w-full border border-[var(--edge)] bg-[var(--raised)] px-3 text-sm text-[var(--ink)]"
+            className={fieldClass}
           >
             <option value="ALL">{tActivity("allActivityTypes")}</option>
             {availableCategories.length > 0 && (
@@ -287,7 +294,8 @@ export function DailyActivityControls({
           <button
             type="submit"
             disabled={pending}
-            className="min-h-11 flex-1 rounded-lg bg-[var(--accent)] px-5 text-sm font-semibold text-black disabled:opacity-60 sm:flex-none"
+            data-keep-light-text
+            className="min-h-10 flex-1 rounded-xl bg-[#9A742E] px-5 text-sm font-semibold text-white transition hover:bg-[#846224] disabled:opacity-60 sm:flex-none"
           >
             {pending ? tCommon("filtering") : tCommon("applyFilters")}
           </button>
@@ -296,7 +304,7 @@ export function DailyActivityControls({
               type="button"
               onClick={clearAll}
               disabled={pending}
-              className="min-h-11 rounded-lg border border-[var(--edge)] px-4 text-sm text-[var(--muted)] hover:text-white"
+              className="min-h-10 rounded-xl border border-[#D8DEE8] bg-white px-4 text-sm font-medium text-[#475569] transition hover:bg-[#F8FAFC]"
             >
               {tCommon("clear")}
             </button>
@@ -305,25 +313,25 @@ export function DailyActivityControls({
       </div>
 
       <div className="flex flex-wrap items-center gap-2 border-t border-[var(--edge)] pt-3 text-xs">
-        <span className="text-[var(--muted)]">{tCommon("quickRange")}</span>
+        <span className="font-medium text-[#64748B]">{tCommon("quickRange")}</span>
         <button
           type="button"
           onClick={() => applyDatePreset("today")}
-          className="min-h-9 rounded-lg border border-[var(--edge)] px-3 text-[var(--muted)] hover:border-[var(--accent)] hover:text-white"
+          className="min-h-8 rounded-full border border-[#E2E8F0] bg-[#FAFBFD] px-3 font-medium text-[#475569] transition hover:border-[#9A742E]/50 hover:bg-[#FDF9F0] hover:text-[#7A5922]"
         >
           {tCommon("today")}
         </button>
         <button
           type="button"
           onClick={() => applyDatePreset("7d")}
-          className="min-h-9 rounded-lg border border-[var(--edge)] px-3 text-[var(--muted)] hover:border-[var(--accent)] hover:text-white"
+          className="min-h-8 rounded-full border border-[#E2E8F0] bg-[#FAFBFD] px-3 font-medium text-[#475569] transition hover:border-[#9A742E]/50 hover:bg-[#FDF9F0] hover:text-[#7A5922]"
         >
           {tCommon("last7Days")}
         </button>
         <button
           type="button"
           onClick={() => applyDatePreset("month")}
-          className="min-h-9 rounded-lg border border-[var(--edge)] px-3 text-[var(--muted)] hover:border-[var(--accent)] hover:text-white"
+          className="min-h-8 rounded-full border border-[#E2E8F0] bg-[#FAFBFD] px-3 font-medium text-[#475569] transition hover:border-[#9A742E]/50 hover:bg-[#FDF9F0] hover:text-[#7A5922]"
         >
           {tCommon("thisMonth")}
         </button>
@@ -331,7 +339,7 @@ export function DailyActivityControls({
           <button
             type="button"
             onClick={() => applyDatePreset("all")}
-            className="min-h-9 rounded-lg border border-[var(--edge)] px-3 text-[var(--muted)] hover:border-[var(--accent)] hover:text-white"
+            className="min-h-8 rounded-full border border-[#E2E8F0] bg-white px-3 font-medium text-[#64748B] transition hover:border-[#94A3B8] hover:text-[#0F172A]"
           >
             {tCommon("allTime")}
           </button>
