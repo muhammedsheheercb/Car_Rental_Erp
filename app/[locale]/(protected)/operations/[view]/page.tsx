@@ -135,9 +135,15 @@ export default async function OperationsPage({
   }
   return (
     <div className="space-y-6">
-      <h1 className="text-3xl font-semibold">{title}</h1>
+      <div>
+        <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#9A7B4F]">
+          {tOps("refreshNote")}
+        </p>
+        <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[#0F172A] sm:text-3xl">
+          {title}
+        </h1>
+      </div>
       <OperationsLinks locale={locale} />
-      <p className="text-sm text-[var(--muted)]">{tOps("refreshNote")}</p>
       <OperationsBoard view={view} rows={rows} initialNow={now.toISOString()} />
     </div>
   );
